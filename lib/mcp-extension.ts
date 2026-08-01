@@ -1,29 +1,30 @@
 import { existsSync } from "fs";
-import { createRequire } from "module";
 import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import type { SettingsManager } from "@earendil-works/pi-coding-agent";
 
 // ============================================================================
 // Bundled pi-mcp-adapter extension
 //
-// pi-web ships pi-mcp-adapter as an npm dependency and injects its package
-// directory into every AgentSession via resourceLoaderOptions.
-// additionalExtensionPaths — the same code path `pi install npm:pi-mcp-adapter`
-// uses, so behavior matches the pi CLI exactly.
+// pi-web vendors pi-mcp-adapter in this repository under extensions/ (see
+// extensions/pi-mcp-adapter/PROVENANCE.md) and injects its package directory
+// into every AgentSession via resourceLoaderOptions.additionalExtensionPaths —
+// the same code path `pi install npm:pi-mcp-adapter` uses, so behavior matches
+// the pi CLI exactly.
 // ============================================================================
 
 /** Event-bus channel the adapter publishes read-only status snapshots on. */
 export const MCP_STATUS_EVENT = "pi-mcp-adapter/status/v1";
 
 // ============================================================================
-// pi-web control channel (patched adapter build)
+// pi-web control channel (vendored adapter build)
 //
-// The bundled adapter is patched (patches/pi-mcp-adapter+*.patch) to drop its
-// /mcp and /mcp-auth slash commands and instead expose reconnect/OAuth
-// operations through these event-bus channels so the MCP settings UI can drive
-// them. Requests are answered with a result correlated by requestId; progress
-// and user-facing messages (including OAuth authorization URLs) arrive as
-// notices.
+// The vendored adapter (extensions/pi-mcp-adapter, see its PROVENANCE.md) drops
+// the upstream /mcp and /mcp-auth slash commands and instead exposes
+// reconnect/OAuth operations through these event-bus channels so the MCP
+// settings UI can drive them. Requests are answered with a result correlated
+// by requestId; progress and user-facing messages (including OAuth
+// authorization URLs) arrive as notices.
 // ============================================================================
 
 /** Emitted by the adapter once its control-channel listener is installed. */
@@ -89,32 +90,44 @@ const cachedExtensionDirs = new Map<string, string | null>();
  * Returns null (with a one-time warning) when the package cannot be found so
  * session startup never fails because of the bundled extension.
  */
+/**
+ * Walk up from `startDir` looking for the vendored `extensions/<packageName>`
+ * directory. Returns null when the filesystem root is reached without a match.
+ */
+function findVendoredExtensionDir(startDir: string, packageName: string): string | null {
+  let dir = startDir;
+  for (;;) {
+    const candidate = join(dir, "extensions", packageName);
+    if (existsSync(join(candidate, "package.json"))) {
+      return candidate;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
 export function resolveBundledExtensionDir(packageName: string): string | null {
   if (cachedExtensionDirs.has(packageName)) {
     return cachedExtensionDirs.get(packageName) ?? null;
   }
 
-  // 优先从应用根目录走 Node 解析，也兼容被提升的 node_modules（例如 npx 安装）。
-  // 运行时只解析包目录，避免服务把适配器的 TypeScript 源码当作应用模块导入。
+  // 主路径：从本模块自身位置向上定位仓库根的 extensions/<packageName>，
+  // 兼容 npm 包安装（extensions 随 files 发布）与 Electron 打包（asar=false）。
   try {
-    const req = createRequire(join(process.cwd(), "noop.js"));
-    const entry = req.resolve(packageName);
-    const extensionDir = dirname(entry);
-    cachedExtensionDirs.set(packageName, extensionDir);
-    return extensionDir;
-  } catch { /* fall through to manual walk */ }
-
-  // Fallback: walk up from cwd looking for the package under node_modules.
-  let dir = process.cwd();
-  for (;;) {
-    const candidate = join(dir, "node_modules", packageName);
-    if (existsSync(join(candidate, "package.json"))) {
-      cachedExtensionDirs.set(packageName, candidate);
-      return candidate;
+    const moduleDir = dirname(fileURLToPath(import.meta.url));
+    const vendored = findVendoredExtensionDir(moduleDir, packageName);
+    if (vendored) {
+      cachedExtensionDirs.set(packageName, vendored);
+      return vendored;
     }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
+  } catch { /* fall through to cwd walk */ }
+
+  // 兜底：从 cwd 向上做同样的查找，覆盖模块位置不可靠的运行方式。
+  const fromCwd = findVendoredExtensionDir(process.cwd(), packageName);
+  if (fromCwd) {
+    cachedExtensionDirs.set(packageName, fromCwd);
+    return fromCwd;
   }
 
   const supportName = packageName === "pi-mcp-adapter" ? "MCP" : packageName;

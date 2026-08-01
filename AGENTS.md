@@ -123,7 +123,7 @@ lib/rpc/              live session registry, commands, operations, and extension
 lib/bundled/          bundled MCP and subagent extension specifications
 electron/             desktop main process, preload, and launch helpers
 scripts/              development, audit, smoke, and release helpers
-patches/              package patches applied after install
+extensions/           vendored pi extensions (pi-mcp-adapter, pi-subagents), see PROVENANCE.md
 ```
 
 `scripts/route-inventory.txt` is the exact current list of `server/api/**/route.ts` modules. Use source search for individual component or hook ownership instead of growing another exhaustive map here.
@@ -216,12 +216,12 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 - `/api/skills/install` shells through `npx skills add ... --agent pi`; project installs run with the selected cwd.
 
 ### Built-in MCP (bundled pi-mcp-adapter)
-- `pi-mcp-adapter` is a regular npm dependency but is not imported as application code. Instead `lib/mcp-extension.ts` resolves the package *directory* at runtime and `startRpcSession()` passes it via `resourceLoaderOptions.additionalExtensionPaths` — the exact same SDK loading path as `pi install npm:pi-mcp-adapter`. Every session automatically gets the ~200-token `mcp` proxy tool.
+- `pi-mcp-adapter` is vendored in this repository at `extensions/pi-mcp-adapter` (upstream npm 2.13.0 + pi-web changes, see its `PROVENANCE.md`; same for `extensions/pi-subagents`, upstream 0.37.2). It is not imported as application code. Instead `lib/mcp-extension.ts` resolves the vendored *directory* relative to its own module location (cwd walk as fallback) and `startRpcSession()` passes it via `resourceLoaderOptions.additionalExtensionPaths` — the exact same SDK loading path as `pi install npm:pi-mcp-adapter`. Every session automatically gets the ~200-token `mcp` proxy tool. The vendored code is excluded from typecheck and lint like a `node_modules` copy; edit it only deliberately and keep `scripts/verify-bundled-extensions.mjs` green.
 - Dedup: if the user already has the adapter installed as a pi package (SettingsManager global/project packages), injection is skipped so the extension never loads twice.
 - Status: the adapter publishes `MCP_STATUS_EVENT` (`pi-mcp-adapter/status/v1`) snapshots on the resource-loader event bus. `rpc-manager` subscribes, caches the latest snapshot on the wrapper (also emitted as an `mcp_status` SSE event and included in `get_state`), and `/api/mcp/status?sessionId=` serves it to the UI. The first snapshot right after init can be empty; server entries appear once metadata bootstrap finishes.
 - Config: `lib/mcp-config.ts` mirrors the adapter's 6-layer file precedence (`~/.config/mcp/mcp.json` → `~/.agents/mcp.json` → `~/.agents/mcp/mcp.json` → `<agentDir>/mcp.json` → `<cwd>/.mcp.json` → `<cwd>/.pi/mcp.json`). Enable/disable only writes the `disabled` key in `.pi/mcp.json` (same as `/mcp disable|enable`). Add/edit/remove only touch the two pi-web-managed targets: project `.mcp.json` and global `~/.config/mcp/mcp.json`; servers defined elsewhere are toggle-only in the UI. Files that would end up as `{"mcpServers": {}}` are deleted instead.
 - Secrets (env/header values, bearerToken, oauth.clientSecret) are masked as `***` in GET responses; on save, unchanged `***` values are restored from the previous entry server-side.
-- The bundled adapter patch removes `/mcp` and `/mcp-auth`. A live web session now performs reconnect, OAuth start, and logout through the adapter control channel exposed by `/api/mcp/action`.
+- The vendored adapter build removes `/mcp` and `/mcp-auth`. A live web session now performs reconnect, OAuth start, and logout through the adapter control channel exposed by `/api/mcp/action`.
 
 ### Auth and model config
 - `ModelsConfig` combines models from `~/.pi/agent/models.json` with provider auth status from pi's `AuthStorage`/`ModelRegistry`.

@@ -19,7 +19,7 @@ import {
   resolve,
   sep,
 } from "node:path";
-import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { isMap, parseDocument } from "yaml";
 
@@ -90,7 +90,6 @@ export interface SubagentChain {
 const PI_SDK_AGENT_DIR = ".pi";
 const SUBAGENTS_PACKAGE = "pi-subagents";
 const AGENT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const moduleRequire = createRequire(import.meta.url);
 
 function expandHome(value: string): string {
   if (value === "~") return homedir();
@@ -136,12 +135,19 @@ function getProjectAgentDirs(cwd: string): { read: string[]; write: string } {
 }
 
 function findPackageRoot(packageName: string): string {
-  const packageJsonPath = moduleRequire.resolve
-    .paths(packageName)
-    ?.map((modulesDir) => join(modulesDir, packageName, "package.json"))
-    .find(existsSync);
-  if (!packageJsonPath) throw new Error(`找不到 ${packageName}`);
-  return dirname(packageJsonPath);
+  // pi-subagents 内嵌在仓库 extensions/ 下（见 extensions/pi-subagents/PROVENANCE.md）；
+  // 从本模块位置向上定位包根，cwd 兜底，与 mcp-extension 的解析策略一致。
+  for (const startDir of [dirname(fileURLToPath(import.meta.url)), process.cwd()]) {
+    let dir = startDir;
+    for (;;) {
+      const candidate = join(dir, "extensions", packageName, "package.json");
+      if (existsSync(candidate)) return dirname(candidate);
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  throw new Error(`找不到 ${packageName}`);
 }
 
 function listMarkdownFiles(root: string, discoveryRoot = root): string[] {
