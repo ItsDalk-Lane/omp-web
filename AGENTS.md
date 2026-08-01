@@ -26,6 +26,7 @@ Lint: `npm run lint`
 - The macOS job runs after the Windows job (`needs:`) because concurrent electron-builder publishes to the same Release can create duplicate draft releases.
 - Two release-pipeline traps (both hit by v1.0.0):
   - The workflow **pre-creates the GitHub Release** (`gh release create --generate-notes`) before electron-builder runs. Without it, electron-builder's per-artifact publishers race to create the release themselves; the loser gets `422 already_exists` and fails the job mid-upload (that's how a release can end up with a `.blockmap` but no `.exe`).
+  - electron-builder leaves a pre-existing release as **draft** after uploading assets, so the macOS job ends with an explicit `gh release edit --draft=false`.
   - The universal DMG merge requires `mac.x64ArchFiles: "**/node_modules/**"` — dependency native binaries (`.node` prebuilds AND extensionless executables like `recheck-macos-arm64/recheck`) are byte-identical in the x64/arm64 app bundles, and `@electron/universal` refuses to merge identical Mach-O files unless this rule covers them. Files with genuinely different per-arch bytes are still lipo'd normally; this rule only matches identical ones. Note this means Intel (x64) Macs get arm64-only copies of a few optional native helpers (napi keyring, recheck) — a pre-existing limitation of shipping per-arch npm optional deps in a universal build.
 
 ---
