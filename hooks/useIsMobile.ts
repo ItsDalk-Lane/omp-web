@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-// Mobile breakpoint shared with app/globals.css (max-width: 640px).
+// 与 web/globals.css 共用移动端断点（最大宽度 640px）。
 const MOBILE_QUERY = "(max-width: 640px)";
 
 function subscribe(cb: () => void): () => void {

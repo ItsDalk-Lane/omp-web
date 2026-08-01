@@ -6,10 +6,8 @@ import { isExistingPathWithinRoots } from "./path-security";
 import { listAllSessions } from "./session-reader";
 export { allowFileRoot, normalizeSlashes } from "./allowed-roots";
 
-// Short-TTL cache for the allowed-roots set. Without this, every file list/read
-// request re-scans every pi session on disk just to check access. 5s is short
-// enough that newly-created cwds appear promptly; stored on globalThis so it
-// survives Next.js hot-reload.
+// 允许目录集合使用短时缓存，避免每次列出或读取文件都重新扫描磁盘上的全部 pi 会话。
+// 5 秒足以让新建工作目录及时出现；放在 globalThis 上，让同一服务进程内的路由模块共享。
 declare global {
   var __piAllowedRootsCache: { roots: Set<string>; expiresAt: number } | undefined;
 }

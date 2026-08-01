@@ -1,5 +1,5 @@
-// In-memory roots that should be browsable in addition to roots derived from
-// persisted sessions. Stored on globalThis so Next.js hot-reload keeps them.
+// 除持久会话推导出的目录外，还允许浏览这些内存目录。
+// 放在 globalThis 上，让同一服务进程内的所有路由模块共享同一份集合。
 declare global {
   var __piAllowedRootsCache: { roots: Set<string>; expiresAt: number } | undefined;
   var __piAdditionalAllowedRoots: Set<string> | undefined;

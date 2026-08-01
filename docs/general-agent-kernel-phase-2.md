@@ -1,5 +1,7 @@
 # General Agent Kernel - Phase 2
 
+> Historical phase record. Phase 2 describes the kernel baseline at the time it landed; persistent storage, multi-run support, and capability workflows were added later. For the current repository, start with [`README.md`](../README.md), [`AGENTS.md`](../AGENTS.md), and [Durable Task Runtime - Phase 3](./durable-task-runtime-phase-3.md).
+
 ## Scope
 
 This phase introduces a minimal, production-used kernel baseline without replacing Pi session storage or existing UX flows.
@@ -60,7 +62,7 @@ Add renderers by implementing `ArtifactRenderer` and registering with explicit `
 
 ## Boundary Rules
 
-- `lib/kernel/**`: domain/protocol only, no Pi/React/Next/Node-only imports.
+- `lib/kernel/**`: domain/protocol only, no Pi/React/browser-framework/Node-only imports.
 - Pi-native names and runtime coupling live in `lib/adapters/pi/**`.
 - UI workspace wrappers live in `components/workspace/**`.
 
@@ -73,7 +75,7 @@ Implemented in phase 2:
 - Artifact adapter + renderer registry
 - Generic workbench tab/view baseline
 
-Not implemented yet:
+Not implemented in phase 2 (some items were added in later phases):
 
 - Persistent task store
 - Multi-run orchestration
@@ -90,4 +92,4 @@ When syncing with upstream, review carefully:
 - `components/FileViewer.tsx`
 - `components/AppShell.tsx`
 - `components/TabBar.tsx`
-- `app/api/agent/*`
+- `server/api/agent/*`

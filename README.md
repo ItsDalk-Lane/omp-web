@@ -2,16 +2,14 @@
 
 [中文文档](./README.zh-CN.md)
 
-Local web UI for the [pi coding agent](https://github.com/badlogic/pi-mono).  
-This repository is a maintained fork of [agegr/pi-web](https://github.com/agegr/pi-web), and keeps upstream attribution while focusing on project-specific adapter and compatibility work.
-
-![Pi Web shows the same pi session with structured Markdown, tool calls, and project navigation beside the CLI](https://raw.githubusercontent.com/agegr/pi-web/main/docs/screenshot2.png)
-
-The same pi session in CLI and Pi Web: structured tool calls, readable Markdown, session browsing, and cleaner results.
+Local web and desktop workbench for the [pi coding agent](https://github.com/badlogic/pi-mono), with a durable task/run layer around Pi sessions.
+This repository is a maintained fork of [agegr/pi-web](https://github.com/agegr/pi-web), and keeps upstream attribution while focusing on project-specific runtime, adapter, and compatibility work. Pi is currently the only registered runtime.
 
 ## Quick Start
 
 **Clone and run locally (recommended for this fork):**
+
+Requires Node.js `>=22.19.0`.
 
 ```bash
 git clone https://github.com/ItsDalk-Lane/pi-web.git
@@ -20,24 +18,24 @@ npm install
 npm run dev
 ```
 
-Then open [http://localhost:30141](http://localhost:30141). The CLI will try to open the browser automatically after the server is ready.
+Then open [http://localhost:5173](http://localhost:5173). Development runs the Vite page server on port `5173` and the API server on port `30141`; the development command does not open a browser automatically.
 
 If you need the upstream published package, use `@agegr/pi-web` instead of this fork.
 
-**Options:**
+**Production CLI options (after `npm run build`):**
 
 ```bash
-pi-web --port 8080              # custom port
-pi-web --hostname 127.0.0.1     # local access only
-pi-web -p 8080 -H 127.0.0.1     # combine options
-pi-web --no-open                # do not open the browser automatically
+node bin/pi-web.js --port 8080              # custom port
+node bin/pi-web.js --hostname 127.0.0.1     # local access only
+node bin/pi-web.js -p 8080 -H 127.0.0.1     # combine options
+node bin/pi-web.js --no-open                # do not open the browser automatically
 
-PORT=8080 pi-web                # environment variable is also supported
-PI_WEB_HOSTNAME=0.0.0.0 pi-web  # expose to LAN (use only on trusted networks)
-PI_WEB_NO_OPEN=1 pi-web         # useful when running as a background service
+PORT=8080 node bin/pi-web.js                # environment variable is also supported
+PI_WEB_HOSTNAME=0.0.0.0 node bin/pi-web.js  # expose to LAN (use only on trusted networks)
+PI_WEB_NO_OPEN=1 node bin/pi-web.js         # useful when running as a background service
 ```
 
-By default the server binds to `127.0.0.1`. If you bind to non-loopback addresses, Pi Web has no built-in authentication, so restrict it to trusted networks.
+By default the server binds to `127.0.0.1` and does not require a user login. If you bind to a non-loopback address, keep it on a trusted network. `PI_WEB_LAN_API_TOKEN` is for direct API clients or a production reverse proxy that injects the header; it is not a browser login or complete protection for the LAN development UI.
 
 ## HTTP Proxy
 
@@ -77,7 +75,7 @@ npm run dev
 
 - **Data directory**: Pi Web reads `~/.pi/agent/sessions` by default. Set `PI_CODING_AGENT_DIR` to point at another pi agent directory.
 - **Task runtime database**: Pi Web stores durable task/run/artifact/event state in `PI_WEB_DATA_DIR`, or by default in `<PI_CODING_AGENT_DIR or ~/.pi/agent>/pi-web/kernel.sqlite`.
-- **LAN API token (optional)**: set `PI_WEB_LAN_API_TOKEN` to require `Authorization: Bearer <token>` or `x-pi-web-token` on non-loopback API requests.
+- **LAN API token (optional)**: in production, set `PI_WEB_LAN_API_TOKEN` to require `Authorization: Bearer <token>` or `x-pi-web-token` on non-loopback API requests. The browser UI does not add either header, while the Vite development proxy reaches the API through loopback and bypasses this check. Treat the token as a direct-API/reverse-proxy control, not full LAN UI authentication.
 - **Session files**: files are stored as `~/.pi/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`.
 - **Model config**: the Models panel reads and writes `models.json` in the pi agent directory. Model lists and defaults come from pi's config.
 - **File access**: file browsing and preview are scoped to the selected project directory and working directories that appear in sessions.
@@ -96,7 +94,7 @@ npm run dev
 npm run dev:lan   # optional LAN binding
 ```
 
-The local dev server runs at [http://localhost:30141](http://localhost:30141).
+Open the development UI at [http://localhost:5173](http://localhost:5173). Vite proxies `/api` requests to the separate API service on port `30141`.
 
 Production run:
 
@@ -118,16 +116,17 @@ npm run test:event-journal
 npm run check
 ```
 
-Avoid running `next build` / `npm run build` during local development. It writes to `.next/` and can interfere with the dev server; leave builds for release work.
+`npm run build` creates the production Vite bundle in `web/dist`. Run it before `npm run start`, packaging the desktop app, or cutting a release; it is not needed for ordinary hot-reload development.
 
 ## Upstream Sync Reference
 
-- Synced upstream tag: `v0.8.1`
-- Upstream commit: `678d01243ab4fccf0241280c31d05026efda3b9e`
+- Latest selectively adapted upstream baseline: upstream `v0.8.2`, commit `b6116d10b45e6e0d83e451d1a72f7acd18fea038`
+- This is a selective compatibility port, not a whole-tree merge. The fork's own `v0.8.2` tag has separate history.
+- The earlier `v0.8.1` audit remains in [`docs/SYNC-v0.8.1.md`](./docs/SYNC-v0.8.1.md).
 
 ## Desktop App (Electron)
 
-The repo can also run as a desktop app that bundles the same Next.js server in an Electron window.
+The repo can also run as a desktop app. Electron launches the same standalone Hono service used by production mode and loads the Vite bundle from `web/dist`.
 
 ```bash
 npm install
@@ -151,19 +150,14 @@ The macOS `.dmg` is unsigned (no Apple Developer account required). On first lau
 ## Project Structure
 
 ```text
-app/
-  api/
-    agent/          # creates/drives AgentSession and exposes SSE events
-    auth/           # OAuth and API key management
-    cwd/validate/   # custom working directory validation
-    default-cwd/    # pi default working directory lookup
-    files/          # file listing, reading, preview, and watching
-    home/           # current user home directory
-    models/         # available models, default model, thinking levels
-    models-config/  # read/write models.json and test models
-    sessions/       # session reads, rename, delete, context, HTML export
-    skills/         # skill listing, search, install, enable/disable
-    tasks/          # durable task, run, event, and artifact APIs
+web/
+  main.tsx           # Vite/React browser entrypoint
+  globals.css        # global design tokens and responsive styles
+server/
+  index.ts           # standalone service entrypoint
+  app.ts             # API and production static-file composition
+  api-router.ts      # discovers server/api/**/route.ts modules
+  api/               # agent, task, config, file, auth, and maintenance routes
 components/
   AppShell.tsx        # main layout, URL state, top panels, file tabs
   SessionSidebar.tsx  # project selector, session tree, Explorer
@@ -175,6 +169,8 @@ components/
   FileExplorer.tsx    # file tree
   FileViewer.tsx      # source, diff, image, audio, PDF, DOCX preview
 lib/
+  kernel/           # runtime-neutral domain and protocol types
+  adapters/pi/      # Pi session, event, message, and runtime adapters
   application/      # task/run/artifact/event services and ports
   persistence/      # SQLite database, repositories, migrations, data-dir logic
   http-dispatcher.ts  # HTTP(S) proxy setup for server-side fetch
@@ -191,6 +187,8 @@ hooks/
   useDragDrop.ts      # image drag/drop
   useTheme.ts         # theme switching
 bin/
-  pi-web.js           # npm CLI entrypoint
-instrumentation.ts    # initializes the server HTTP dispatcher
+  pi-web.js          # production CLI entrypoint
+electron/            # desktop main process, preload, and launch helpers
+scripts/
+  dev.mjs            # starts Vite and the API service together
 ```

@@ -3,20 +3,25 @@
 ## Quick Start
 
 ```bash
-npm run dev   # port 30141
+npm run dev   # UI port 5173; API port 30141
 ```
 
-Typecheck: `node_modules/.bin/tsc --noEmit`  
-Lint: `npm run lint`  
-**Never run `next build` during dev** — pollutes `.next/` and breaks `npm run dev`.
+Requires Node.js `>=22.19.0`.
+
+Typecheck: `npm run typecheck`
+Lint: `npm run lint`
+Full gate: `npm run check`
+
+Next.js is no longer part of the repository; do not run `next build`. `npm run build` writes the Vite production bundle to `web/dist` and should only be used when the task needs production, desktop, or release proof.
 
 ## Releasing the Desktop App
 
 - Version numbers must be **plain semver** (`0.8.2`, not `0.8.1-fork.0`) — prerelease-style versions make electron-updater derive a bogus update channel.
 - Release flow:
-  1. Bump `"version"` in `package.json` and commit.
-  2. `git tag v<version> && git push origin v<version>`
-  3. `.github/workflows/release.yml` builds the NSIS installer on `windows-latest` and publishes it to GitHub Releases (uses the built-in `GITHUB_TOKEN`, no secrets to configure).
+  1. Bump `"version"` in `package.json` and `package-lock.json`, run the release gate, and commit.
+  2. `git push origin main`
+  3. `git tag v<version> && git push origin v<version>`
+  4. `.github/workflows/release.yml` builds the Windows NSIS installer, then the universal macOS DMG, and publishes both to GitHub Releases (uses the built-in `GITHUB_TOKEN`, no secrets to configure).
 - Packaged clients check GitHub Releases ~15s after startup, download in the background, and prompt to restart when ready. 帮助 → 检查更新 triggers a manual check with feedback dialogs.
 - Local fallback: `GH_TOKEN=<token> npm run release:win` (or `release:mac` on macOS) publishes from your machine.
 - The app is unsigned, so Windows SmartScreen will warn on install/update — expected.
@@ -24,7 +29,7 @@ Lint: `npm run lint`
   - first launch requires right-click → 打开 (or `xattr -dr com.apple.quarantine /Applications/Pi\ Web\ Desktop.app`);
   - **macOS auto-update does not work without a code signature** (Squirrel.Mac requirement) — Mac users update by downloading the new DMG from Releases manually. Windows clients auto-update normally. Enabling Mac auto-update later requires an Apple Developer account ($99/yr) + signing/notarization secrets in CI.
 - The macOS job runs after the Windows job (`needs:`) because concurrent electron-builder publishes to the same Release can create duplicate draft releases.
-- Two release-pipeline traps (both hit by v1.0.0):
+- Three release-pipeline traps found while stabilizing v1.0.0:
   - The workflow **pre-creates the GitHub Release** (`gh release create --generate-notes`) before electron-builder runs. Without it, electron-builder's per-artifact publishers race to create the release themselves; the loser gets `422 already_exists` and fails the job mid-upload (that's how a release can end up with a `.blockmap` but no `.exe`).
   - electron-builder leaves a pre-existing release as **draft** after uploading assets, so the macOS job ends with an explicit `gh release edit --draft=false`.
   - The universal DMG merge requires `mac.x64ArchFiles: "**/node_modules/**"` — dependency native binaries (`.node` prebuilds AND extensionless executables like `recheck-macos-arm64/recheck`) are byte-identical in the x64/arm64 app bundles, and `@electron/universal` refuses to merge identical Mach-O files unless this rule covers them. Files with genuinely different per-arch bytes are still lipo'd normally; this rule only matches identical ones. Note this means Intel (x64) Macs get arm64-only copies of a few optional native helpers (napi keyring, recheck) — a pre-existing limitation of shipping per-arch npm optional deps in a universal build.
@@ -34,7 +39,7 @@ Lint: `npm run lint`
 ## Architecture
 
 ```
-Browser                Next.js Server              AgentSession (in-process)
+Browser                 Hono API Server             AgentSession (in-process)
   │                        │                               │
   ├─ GET /api/sessions ────▶ reads ~/.pi/agent/sessions/   │
   ├─ GET /api/sessions/[id] reads .jsonl file directly     │
@@ -48,6 +53,8 @@ Browser                Next.js Server              AgentSession (in-process)
   │                        │   session.onEvent() ◀─────────│ session.subscribe()
   │◀── data: {...} ─────────│                               │
 ```
+
+Development uses Vite on `5173` and proxies `/api` to Hono on `30141`. Production, the CLI, and Electron use one Hono service for both `server/api/**` and `web/dist`. Pi is currently the only registered runtime; the generic kernel is an extension boundary, not proof that other runtimes are supported.
 
 ## Phase 2 Kernel Baseline (General Agent Kernel)
 
@@ -87,7 +94,7 @@ Browser                Next.js Server              AgentSession (in-process)
   - `lib/kernel/**`: pure domain/protocol types only
   - `lib/application/**`: ports + services using kernel types
   - `lib/persistence/**`: SQLite adapters only, never imported by client code
-- `app/api/tasks/**` is now the durable task surface:
+- `server/api/tasks/**` is now the durable task surface:
   - `/api/tasks/resolve` maps `runtimeKind + nativeRuntimeId` to persistent Task/Run
   - `/api/tasks/[taskId]` accepts only durable `TaskId`
 - `PiSessionReconciler` is the only place that should import/sync Pi sessions into persistent Task/Run state.
@@ -104,88 +111,22 @@ Browser                Next.js Server              AgentSession (in-process)
 ## File Map
 
 ```
-app/api/
-  sessions/route.ts               GET  list all sessions
-  sessions/[id]/route.ts          GET/PATCH/DELETE session
-  sessions/[id]/context/route.ts  GET ?leafId= — context for a specific leaf
-  sessions/[id]/export/route.ts   GET exported HTML for a session
-  agent/new/route.ts              POST { cwd, message, toolNames?, provider?, modelId? }
-  agent/[id]/route.ts             GET state | POST any command
-  agent/[id]/events/route.ts      GET SSE stream
-  agent/running/events/route.ts   GET SSE stream of currently-running session ids
-  auth/all-providers/route.ts     GET API-key provider list
-  auth/api-key/[provider]/route.ts GET/POST/DELETE provider API key status/storage
-  auth/login/[provider]/route.ts  GET OAuth/device-code SSE | POST manual code
-  auth/logout/[provider]/route.ts POST OAuth logout
-  auth/providers/route.ts         GET OAuth provider list
-  cwd/validate/route.ts           POST validate/select a cwd
-  default-cwd/route.ts            POST create ~/pi-cwd-YYYYMMDD
-  files/[...path]/route.ts        GET file contents for viewer
-  home/route.ts                   GET user home directory
-  mcp/route.ts                    GET list servers | POST upsert/remove | PATCH enable/disable
-  mcp/status/route.ts             GET ?sessionId= — live MCP status snapshot for a session
-  models/route.ts                 GET { models, modelList, defaultModel }
-  models-config/route.ts          GET/PUT — read/write ~/.pi/agent/models.json
-  models-config/test/route.ts     POST test a configured model/provider
-  plugins/route.ts                GET/POST package plugin management
-  skills/route.ts                 GET/PATCH loaded skills and disable-model-invocation
-  skills/install/route.ts         POST install skills through npx skills add
-  skills/search/route.ts          GET/POST skills.sh search
-  worktrees/route.ts              GET/POST/DELETE git worktrees
-
-lib/
-  adapters/pi/        Pi runtime boundary (session/event/message/compat adapters)
-  agent-client.ts      typed command helper for /api/agent commands
-  api-client.ts        shared JSON request/error handling for browser API calls
-  api-types.ts         shared browser/server API response contracts
-  draft-store.ts       local draft persistence helpers
-  file-access.ts       allowed file roots for /api/files and worktrees
-  file-paths.ts        client/server path encoding helpers
-  markdown.ts          shared markdown helpers
-  mcp-config.ts        MCP config file merge/read/write (6-layer precedence, mask/unmask secrets)
-  mcp-extension.ts     bundled pi-mcp-adapter path resolution + status event constants/types
-  npx.ts               npx runner used by skill install
-  pi-types.ts          local structural types for pi SDK objects
-  rpc-manager.ts      AgentSessionWrapper facade + complex runtime commands + startRpcSession
-  rpc/                session registry/start locks + operation lifecycle + extension UI + standard command handlers
-  session-reader.ts   SessionManager wrappers + path cache + buildSessionContext adapter
-  workspace-store.ts  Zustand store for shared session/workspace navigation state
-  tool-presets.ts     PRESET_NONE/DEFAULT/FULL + getPresetFromTools()
-  types.ts            shared TypeScript types
-  normalize.ts        normalizeToolCalls() thin wrapper over PiMessageAdapter
-  worktree.ts         project/worktree resolution and git worktree operations
-
-components/
-  AppShell.tsx        layout + URL state + tab management
-  SessionSidebar.tsx  session tree + project/worktree loading + FileExplorer orchestration
-  session-sidebar/    worktree interaction + shared sidebar UI primitives
-  ChatWindow.tsx      chat composition + completion sound wrapper
-  ChatInput.tsx       input draft/send + keyboard/file completion orchestration
-  chat-input/         attachment, slash-command, and model-selector panels
-  MessageView.tsx     renders one message (user/assistant/toolCall/toolResult)
-  BranchNavigator.tsx in-session branch switcher
-  ChatMinimap.tsx     scroll minimap alongside the message list
-  MarkdownBody.tsx    markdown renderer
-  ModelsConfig.tsx    models.json loading, selection, and save orchestration
-  models-config/      model form, connection test, and auth/key panels
-  PluginsConfig.tsx   modal for installed package plugins
-  SkillsConfig.tsx    modal for loaded/search/installable skills
-  McpConfig.tsx       modal for MCP servers (list/status/toggle/add/edit/remove)
-  FileExplorer.tsx    file tree inside sidebar
-  FileIcons.tsx       file icon helpers
-  FileViewer.tsx      file content in a tab
-  TabBar.tsx          tab bar (Chat + open file tabs)
-
-hooks/
-  useAgentSession.ts  session/message/SSE/fork/navigate/reconciliation coordinator
-  useAgentConfiguration.ts model/tool/thinking state and commands
-  useExtensionUi.ts   extension dialog/custom UI/status/widget state
-  useNoticeQueue.ts   timed notice queue
-  useAudio.ts         completion sound + browser AudioContext unlock
-  useDragDrop.ts      shared drag/drop state
-  useIsMobile.ts      responsive breakpoint hook
-  useTheme.ts         theme state
+web/                  Vite entrypoint and global styles
+server/               Hono service, route discovery, and server/api/** route modules
+components/           React workbench and feature panels
+hooks/                session, configuration, extension UI, and browser-state hooks
+lib/kernel/           runtime-neutral domain and protocol
+lib/adapters/pi/      Pi session/event/message/runtime boundary
+lib/application/      task/run/artifact/event/capability services and ports
+lib/persistence/      SQLite database, migrations, and repositories
+lib/rpc/              live session registry, commands, operations, and extension UI
+lib/bundled/          bundled MCP and subagent extension specifications
+electron/             desktop main process, preload, and launch helpers
+scripts/              development, audit, smoke, and release helpers
+patches/              package patches applied after install
 ```
+
+`scripts/route-inventory.txt` is the exact current list of `server/api/**/route.ts` modules. Use source search for individual component or hook ownership instead of growing another exhaustive map here.
 
 ---
 
@@ -214,7 +155,7 @@ hooks/
 
 ### AgentSession lifecycle (`lib/rpc-manager.ts`)
 - One `AgentSessionWrapper` per session id, keyed in `globalThis.__piSessions`
-- `globalThis` survives Next.js hot-reload; plain module-level Map does not
+- `globalThis` keeps one process-wide registry shared by all route modules; a plain module-level Map can split across separately loaded module instances
 - Idle timeout: 10 minutes. Concurrent `startRpcSession()` calls share a single start Promise (`globalThis.__piStartLocks`)
 - `lib/rpc/session-registry.ts` owns the global registry, start locks, and running-session broadcasts.
 - `lib/rpc/extension-ui-bridge.ts` owns extension UI requests and decorations; `lib/rpc/standard-command-handlers.ts` owns ordinary query/config commands.
@@ -275,18 +216,18 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 - `/api/skills/install` shells through `npx skills add ... --agent pi`; project installs run with the selected cwd.
 
 ### Built-in MCP (bundled pi-mcp-adapter)
-- `pi-mcp-adapter` is a regular npm dependency but is **not** imported from Next.js code (its `.ts` extension source + `@napi-rs/keyring` native dep would break webpack). Instead `lib/mcp-extension.ts` resolves the package *directory* at runtime and `startRpcSession()` passes it via `resourceLoaderOptions.additionalExtensionPaths` — the exact same SDK loading path as `pi install npm:pi-mcp-adapter`. Every session automatically gets the ~200-token `mcp` proxy tool.
+- `pi-mcp-adapter` is a regular npm dependency but is not imported as application code. Instead `lib/mcp-extension.ts` resolves the package *directory* at runtime and `startRpcSession()` passes it via `resourceLoaderOptions.additionalExtensionPaths` — the exact same SDK loading path as `pi install npm:pi-mcp-adapter`. Every session automatically gets the ~200-token `mcp` proxy tool.
 - Dedup: if the user already has the adapter installed as a pi package (SettingsManager global/project packages), injection is skipped so the extension never loads twice.
 - Status: the adapter publishes `MCP_STATUS_EVENT` (`pi-mcp-adapter/status/v1`) snapshots on the resource-loader event bus. `rpc-manager` subscribes, caches the latest snapshot on the wrapper (also emitted as an `mcp_status` SSE event and included in `get_state`), and `/api/mcp/status?sessionId=` serves it to the UI. The first snapshot right after init can be empty; server entries appear once metadata bootstrap finishes.
 - Config: `lib/mcp-config.ts` mirrors the adapter's 6-layer file precedence (`~/.config/mcp/mcp.json` → `~/.agents/mcp.json` → `~/.agents/mcp/mcp.json` → `<agentDir>/mcp.json` → `<cwd>/.mcp.json` → `<cwd>/.pi/mcp.json`). Enable/disable only writes the `disabled` key in `.pi/mcp.json` (same as `/mcp disable|enable`). Add/edit/remove only touch the two pi-web-managed targets: project `.mcp.json` and global `~/.config/mcp/mcp.json`; servers defined elsewhere are toggle-only in the UI. Files that would end up as `{"mcpServers": {}}` are deleted instead.
 - Secrets (env/header values, bearerToken, oauth.clientSecret) are masked as `***` in GET responses; on save, unchanged `***` values are restored from the previous entry server-side.
-- Web OAuth login is out of scope: the UI shows `needs-auth` and points at CLI `/mcp-auth`.
+- The bundled adapter patch removes `/mcp` and `/mcp-auth`. A live web session now performs reconnect, OAuth start, and logout through the adapter control channel exposed by `/api/mcp/action`.
 
 ### Auth and model config
 - `ModelsConfig` combines models from `~/.pi/agent/models.json` with provider auth status from pi's `AuthStorage`/`ModelRegistry`.
 - OAuth/device-code/manual-code flows are streamed by `GET /api/auth/login/[provider]`; manual code responses POST back with a short-lived token stored in `globalThis.__piLoginCallbacks`.
 - API-key routes store and remove keys through `AuthStorage`. Status endpoints must never return the raw key.
-- The model test route is `app/api/models-config/test/route.ts`; `app/api/models/test/` is not a real route.
+- The model test route is `server/api/models-config/test/route.ts`; `server/api/models/test/` is not a real route.
 
 ### Completion sound
 - `hooks/useAudio.ts` stores the toggle in `localStorage` as `pi-sound-enabled` and reuses one `AudioContext`.
@@ -313,11 +254,6 @@ Location: `~/.pi/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`
 
 ---
 
-## CSS Variables (`app/globals.css`)
+## CSS Variables (`web/globals.css`)
 
-```
---bg --bg-panel --bg-hover --bg-selected --border
---text --text-muted --text-dim
---accent --user-bg --tool-bg
---font-mono
-```
+Use the variables declared in the stylesheet as the source of truth rather than copying an incomplete list here. Keep the shared mobile breakpoint in `hooks/useIsMobile.ts` aligned with its `640px` media query.

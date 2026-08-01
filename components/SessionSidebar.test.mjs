@@ -8,10 +8,10 @@ const source = await readFile(
 );
 const sessionItemSource = source.slice(source.indexOf("function SessionItem("));
 
-test("only Shift+click bypasses session deletion confirmation", () => {
+test("only Shift+click bypasses session deletion confirmation and branch scope choice", () => {
   assert.match(
     sessionItemSource,
-    /const handleDeleteClick[\s\S]*?if \(e\.shiftKey\) \{\s*void performDelete\(\);\s*\} else \{\s*setConfirmDelete\(true\);/,
+    /const handleDeleteClick[\s\S]*?if \(e\.shiftKey\) \{\s*void performDelete\(false\);\s*\} else if \(descendantCount > 0\) \{[\s\S]*?setBranchDialogOpen\(true\);\s*\} else \{\s*setConfirmDelete\(true\);/,
   );
 });
 

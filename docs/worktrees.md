@@ -6,7 +6,7 @@ Pi Web can show all Git worktrees for one project in the sidebar. Use this when 
 
 The worktree switcher appears below the project picker when the selected directory is a Git repository root.
 
-It is hidden when:
+When worktree management is unavailable, the control is disabled and shows the reason. Typical cases are:
 
 - The selected directory is not a Git repository.
 - The selected directory is inside a repository, but not the repository root.
@@ -28,7 +28,7 @@ Existing sessions stay grouped under the same project. Opening an existing sessi
 
 ## Creating a Worktree
 
-Choose `New worktree...` from the worktree menu and enter a branch name.
+Choose `新建 worktree…` from the worktree menu and enter a branch name.
 
 Pi Web creates the checkout at:
 

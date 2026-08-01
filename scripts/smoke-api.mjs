@@ -130,15 +130,12 @@ async function stopServer() {
 try {
   await waitForServer();
 
-  await check("67-route inventory matches server mirror", async () => {
+  await check("67-route inventory points at current server modules", async () => {
     const inventory = (await readFile(join(projectRoot, "scripts/route-inventory.txt"), "utf8"))
       .split("\n")
       .filter(Boolean);
     assert.equal(inventory.length, 67);
-    await Promise.all(inventory.map((appPath) => access(join(
-      projectRoot,
-      appPath.replace(/^app\//, "server/"),
-    ))));
+    await Promise.all(inventory.map((routePath) => access(join(projectRoot, routePath))));
   });
 
   await check("GET /api/sessions", async () => {
@@ -230,7 +227,7 @@ try {
     assert.match(frame, /"type":"error"/);
   });
 
-  console.log(`SMOKE PASS ${passed} checks; 67 routes covered`);
+  console.log(`SMOKE PASS ${passed} checks; 67 route modules present`);
 } catch (error) {
   console.error(`SMOKE FAIL after ${passed} checks`);
   console.error(error);

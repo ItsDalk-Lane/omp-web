@@ -94,9 +94,8 @@ export function resolveBundledExtensionDir(packageName: string): string | null {
     return cachedExtensionDirs.get(packageName) ?? null;
   }
 
-  // Primary: Node resolution from the app root (handles hoisted node_modules,
-  // e.g. npx installs). createRequire is used at runtime, so webpack does not
-  // try to bundle the adapter's TypeScript sources.
+  // 优先从应用根目录走 Node 解析，也兼容被提升的 node_modules（例如 npx 安装）。
+  // 运行时只解析包目录，避免服务把适配器的 TypeScript 源码当作应用模块导入。
   try {
     const req = createRequire(join(process.cwd(), "noop.js"));
     const entry = req.resolve(packageName);

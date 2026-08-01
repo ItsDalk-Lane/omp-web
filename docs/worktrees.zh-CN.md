@@ -6,7 +6,7 @@ Pi Web 会把同一个 Git 项目的 main checkout 和 linked worktree 放在同
 
 当左上角选择的是 Git 仓库根目录时，项目选择器下面会出现 worktree 切换控件。
 
-以下情况不会显示：
+以下情况会显示不可操作的提示，而不是正常的切换菜单：
 
 - 当前目录不是 Git 仓库。
 - 当前目录在某个 Git 仓库里面，但不是仓库根目录。
@@ -28,7 +28,7 @@ worktree 切换器决定 Pi Web 接下来使用哪个 checkout。
 
 ## 新建 Worktree
 
-在 worktree 菜单里选择 `New worktree...`，输入 branch name。
+在 worktree 菜单里选择 `新建 worktree…`，输入分支名称。
 
 Pi Web 会把 checkout 放在：
 

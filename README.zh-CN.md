@@ -2,12 +2,14 @@
 
 [English](./README.md)
 
-[pi 编程智能体](https://github.com/badlogic/pi-mono) 的本地网页界面。  
-本仓库是 [agegr/pi-web](https://github.com/agegr/pi-web) 的维护分支（fork），保留上游归属，并针对本项目做适配层与兼容层改造。
+[pi 编程智能体](https://github.com/badlogic/pi-mono) 的本地网页与桌面工作台，并在 Pi 会话外补上一层可持久化的任务与运行记录。
+本仓库是 [agegr/pi-web](https://github.com/agegr/pi-web) 的维护分支（fork），保留上游归属，并针对本项目做运行层、适配层与兼容层改造。目前实际注册的运行时只有 Pi。
 
 ## 快速开始
 
 **推荐方式：克隆本仓库后本地运行**
+
+需要 Node.js `>=22.19.0`。
 
 ```bash
 git clone https://github.com/ItsDalk-Lane/pi-web.git
@@ -16,24 +18,24 @@ npm install
 npm run dev
 ```
 
-启动后打开 [http://localhost:30141](http://localhost:30141)。命令行版本会在服务就绪后尝试自动打开浏览器。
+启动后打开 [http://localhost:5173](http://localhost:5173)。开发模式会同时启动 `5173` 端口的 Vite 页面服务和 `30141` 端口的接口服务；开发命令不会自动打开浏览器。
 
 如果你需要上游已发布的 npm 包，请使用 `@agegr/pi-web`。
 
-**可选参数：**
+**生产命令行参数（先执行 `npm run build`）：**
 
 ```bash
-pi-web --port 8080              # 自定义端口
-pi-web --hostname 127.0.0.1     # 仅本机访问
-pi-web -p 8080 -H 127.0.0.1     # 组合使用
-pi-web --no-open                # 不自动打开浏览器
+node bin/pi-web.js --port 8080              # 自定义端口
+node bin/pi-web.js --hostname 127.0.0.1     # 仅本机访问
+node bin/pi-web.js -p 8080 -H 127.0.0.1     # 组合使用
+node bin/pi-web.js --no-open                # 不自动打开浏览器
 
-PORT=8080 pi-web                # 也支持环境变量
-PI_WEB_HOSTNAME=0.0.0.0 pi-web  # 暴露到局域网（仅用于可信网络）
-PI_WEB_NO_OPEN=1 pi-web         # 适用于后台服务或开机自启
+PORT=8080 node bin/pi-web.js                # 也支持环境变量
+PI_WEB_HOSTNAME=0.0.0.0 node bin/pi-web.js  # 暴露到局域网（仅用于可信网络）
+PI_WEB_NO_OPEN=1 node bin/pi-web.js         # 适用于后台服务或开机自启
 ```
 
-默认会监听在 `127.0.0.1`。如果改为非回环地址，Pi Web 本身没有内置鉴权，请仅在可信网络中使用。
+默认监听 `127.0.0.1`，也不要求用户登录。如果改为非回环地址，请只在可信网络中使用。`PI_WEB_LAN_API_TOKEN` 只适合直接接口客户端，或由生产反向代理注入请求头；它不是浏览器登录机制，也不能单独保护局域网开发页面。
 
 ## HTTP 代理
 
@@ -73,7 +75,7 @@ npm run dev
 
 - **数据目录**：默认读取 `~/.pi/agent/sessions` 下的会话文件。可通过环境变量 `PI_CODING_AGENT_DIR` 指定其他 pi agent 目录。
 - **任务运行时数据库**：持久化的 Task/Run/Artifact/Event 状态保存在 `PI_WEB_DATA_DIR` 指向的位置；未设置时默认使用 `<PI_CODING_AGENT_DIR 或 ~/.pi/agent>/pi-web/kernel.sqlite`。
-- **LAN API Token（可选）**：设置 `PI_WEB_LAN_API_TOKEN` 后，非 loopback 的 API 请求必须携带 `Authorization: Bearer <token>` 或 `x-pi-web-token`。
+- **LAN API Token（可选）**：生产模式设置 `PI_WEB_LAN_API_TOKEN` 后，非 loopback 的 API 请求必须携带 `Authorization: Bearer <token>` 或 `x-pi-web-token`。浏览器页面不会添加这两个请求头，而 Vite 开发代理会通过 loopback 访问接口并绕过这项检查；因此它只能作为直接 API/反向代理控制，不能当作完整的局域网页面鉴权。
 - **会话文件**：路径形如 `~/.pi/agent/sessions/<编码后的工作目录>/<时间戳>_<uuid>.jsonl`。
 - **模型配置**：Models 面板读写 pi agent 目录下的 `models.json`，模型列表和默认模型由 pi 的配置解析得到。
 - **文件访问**：文件浏览和预览面向当前选择的项目目录，以及会话中已出现过的工作目录。
@@ -92,7 +94,7 @@ npm run dev
 npm run dev:lan   # 可选：监听局域网
 ```
 
-本地开发端口为 [http://localhost:30141](http://localhost:30141)。
+开发页面位于 [http://localhost:5173](http://localhost:5173)，Vite 会把 `/api` 请求转发给 `30141` 端口上的独立接口服务。
 
 生产模式运行：
 
@@ -114,16 +116,17 @@ npm run test:event-journal
 npm run check
 ```
 
-开发时不要运行 `next build` / `npm run build`，它会写入 `.next/`，容易影响正在运行的 dev server。发布流程再执行构建。
+`npm run build` 会把生产用的 Vite 页面写入 `web/dist`。日常热更新开发不需要运行它；执行 `npm run start`、打桌面包或发布前必须先构建。
 
 ## 上游同步基线记录
 
-- 同步的上游标签：`v0.8.1`
-- 上游提交：`678d01243ab4fccf0241280c31d05026efda3b9e`
+- 最近一次选择性适配的上游基线：上游 `v0.8.2`，提交 `b6116d10b45e6e0d83e451d1a72f7acd18fea038`
+- 这是按功能挑选的兼容移植，不是整棵代码树合并；本仓库自己的 `v0.8.2` 标签属于另一条历史。
+- 更早的 `v0.8.1` 核查记录保留在 [`docs/SYNC-v0.8.1.md`](./docs/SYNC-v0.8.1.md)。
 
 ## 桌面应用（Electron）
 
-本仓库也可以作为桌面应用运行：同一个 Next.js 服务被包进 Electron 窗口。
+本仓库也可以作为桌面应用运行：Electron 会启动与生产模式相同的独立 Hono 服务，并加载 `web/dist` 中的 Vite 页面。
 
 ```bash
 npm install
@@ -146,20 +149,15 @@ macOS 的 `.dmg` 未签名（不需要 Apple 开发者账号）。首次启动�
 
 ## 项目结构
 
-```
-app/
-  api/
-    agent/          # 创建/驱动 AgentSession，提供 SSE 事件流
-    auth/           # OAuth 和 API key 管理
-    cwd/validate/   # 自定义工作目录校验
-    default-cwd/    # 获取 pi 默认工作目录
-    files/          # 文件列表、读取、预览、watch
-    home/           # 当前用户 home 目录
-    models/         # 可用模型、默认模型、thinking levels
-    models-config/  # 读写 models.json、测试模型
-    sessions/       # 会话读取、重命名、删除、上下文、HTML 导出
-    skills/         # skills 列表、搜索、安装、启停
-    tasks/          # 持久 Task、Run、Event、Artifact API
+```text
+web/
+  main.tsx           # Vite/React 浏览器入口
+  globals.css        # 全局样式变量和响应式样式
+server/
+  index.ts           # 独立服务入口
+  app.ts             # 组合接口与生产静态页面
+  api-router.ts      # 自动发现 server/api/**/route.ts
+  api/               # 智能体、任务、配置、文件、认证与维护接口
 components/
   AppShell.tsx        # 主布局、URL 状态、顶部面板、文件标签
   SessionSidebar.tsx  # 项目选择、会话树、Explorer
@@ -171,6 +169,8 @@ components/
   FileExplorer.tsx    # 文件树
   FileViewer.tsx      # 源码、diff、图片、音频、PDF、DOCX 预览
 lib/
+  kernel/           # 与具体运行时无关的领域和协议类型
+  adapters/pi/      # Pi 会话、事件、消息和运行时适配
   application/      # task/run/artifact/event 服务与端口
   persistence/      # SQLite 数据库、仓储、迁移与数据目录逻辑
   http-dispatcher.ts  # 服务端 fetch 的 HTTP(S) 代理配置
@@ -187,6 +187,8 @@ hooks/
   useDragDrop.ts      # 图片拖拽
   useTheme.ts         # 主题切换
 bin/
-  pi-web.js           # npm CLI 入口
-instrumentation.ts    # 初始化服务端 HTTP dispatcher
+  pi-web.js          # 生产命令行入口
+electron/            # 桌面主进程、预加载与启动辅助脚本
+scripts/
+  dev.mjs            # 同时启动 Vite 与接口服务
 ```

@@ -1,6 +1,8 @@
 # pi-subagents 阻塞项
 
-## 内置角色数量与任务书不一致
+> **历史任务记录。** 当前补丁已经移除包自带角色、slash commands、skills 与 prompts，只保留核心工具和用户/项目配置发现，因此下方“8 对 9”的阻塞已经关闭。兼容目录结论仍有效；本文件待用户确认后归档或删除。
+
+## 已关闭：内置角色数量与任务书不一致
 
 - 任务书写“8 个内置角色”，但已安装的 `pi-subagents@0.37.2` 源码常量列出 9 个：`advisor`、`context-builder`、`delegate`、`oracle`、`planner`、`researcher`、`reviewer`、`scout`、`worker`（`node_modules/pi-subagents/src/agents/agents.ts:37-47`）。
 - 包根 `node_modules/pi-subagents/agents/*.md` 实际也有 9 个文件。

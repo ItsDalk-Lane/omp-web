@@ -25,9 +25,8 @@ function parseHttpIdleTimeoutMs(value: unknown): number | undefined {
   return Math.floor(value);
 }
 
-// Undici can emit an internal Client error while terminating a response body.
-// The body stream still rejects; this prevents the EventEmitter error from
-// terminating the Next.js process first.
+// Undici 终止响应正文时可能额外发出内部 Client 错误。
+// 正文流仍会正常拒绝；这里避免 EventEmitter 错误抢先结束整个服务进程。
 function withUndiciErrorListener<T extends undici.Dispatcher>(dispatcher: T): T {
   if (dispatcher instanceof EventEmitter) {
     EventEmitter.prototype.on.call(dispatcher, "error", ignoreUndiciDispatcherError);

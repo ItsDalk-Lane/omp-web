@@ -37,9 +37,8 @@ export async function POST(req: Request) {
       taskId: taskId as never,
     });
 
-    // Keep the files-route allowed-roots cache (see app/api/files/[...path]/route.ts)
-    // in sync so the new cwd is immediately readable via /api/files. Without this,
-    // a file request under a brand-new cwd would 403 for up to the cache TTL.
+    // 同步文件路由的允许目录缓存（见 server/api/files/[...path]/route.ts），
+    // 让新工作目录能立刻通过 /api/files 读取，否则缓存过期前可能短暂返回 403。
     allowFileRoot(cwd);
     invalidateSessionListCache();
 

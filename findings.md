@@ -170,3 +170,83 @@
 - 浏览器最终实测：首页 HTTP 200，输入框焦点正常，项目下拉可打开，模型/技能/插件/MCP 四个弹层均可打开关闭；当前测试目录非 Git 根，工作树入口按设计只读显示。
 - 真实关闭开发服务再恢复后，`/api/agent/running/events` 请求数从 1 增为 2；恢复后控制台错误、页面脚本错误、非预期请求失败均为 0。断线窗口内 5 条控制台网络错误和 2 个失败请求属预期，3 个 `ERR_ABORTED` 是快速关闭弹层主动取消。
 - 浏览器测试等待 `networkidle` 超时是长期 SSE 连接导致；改以 DOM 完成、稳定可见控件和请求/错误监听判定页面就绪，不把持续连接误判为加载失败。
+
+## 2026-08-01 洁癖知识收尾
+
+- 当前范围是 `/Users/study_superior/Desktop/Code/pi-web`，因项目规则包含桌面发布流程且存在 Codex 生成记忆，按完整路径审计。
+- 初始 Git 状态为 `main...origin/main` 且无修改，当前提交 `09aee61ea1206741e3fe03100e45060f441c1ab9`；`git worktree list` 仅有主工作树。
+- 根目录现有 `task_plan.md`、`findings.md`、`progress.md`，均已被 Git 跟踪并承载多轮历史，不可当成未跟踪临时文件直接删除；是否应归档或压缩需在事实审计后列候选。
+- Codex 的 `MEMORY.md` 与汇总由宿主管线生成，本轮没有用户明确的记忆写入授权，因此只读核对，不直接改写。
+- `.next`、`node_modules`、日志与其他可重建目录是否属于残留，必须结合 ignore、运行状态和唯一证据检查后再列清场候选；本轮不删除。
+- 机械盘点得到 23 份项目 Markdown，其中 6 份位于 `.pi-subagents`、`.workbuddy`、`.zcode` 的会话/工具目录；它们先按残留候选审计，不直接当权威文档。
+- 当前 Codex 实际规则链是用户级 `~/.codex/AGENTS.md` 加项目根 `AGENTS.md`；配置里未发现把上级 `Code/CLAUDE.md` 设为 Codex fallback 的证据，因此该文件只作为相邻平台规则线索，不当成本轮生效规则。
+- 用户级 Codex 与 Claude 规则内容大小相同但不是软链；项目没有要求两者同源，本轮不越界改写全局规则。
+- 项目 `AGENTS.md` 为 323 行、24,983 字节，仍在默认 32 KiB 合并预算内，但正文大量引用已不存在的 Next.js `app/api/**`、旧组件入口和 `app/globals.css`；根目录当前已有 `server/`、`web/`、`vite.config.mts`，规则面明显需要以当前代码裁决。
+- 项目规则仍写“开发期不得运行 `next build`”，而当前提交的历史进度已经实际用 Vite 正式构建；是否改成当前有效的构建边界，需结合 `package.json`、README 和发布脚本共同核验。
+- 当前包版本为 `1.0.0`，要求 Node `>=22.19.0`；开发命令由 `scripts/dev.mjs` 启动，正式构建是 `vite build`，生产启动是 `bin/pi-web.js --no-open`，聚合门禁为 typecheck、lint、主测试和 Pi 适配器测试。
+- 当前应用形态是 `web/` 前端、`server/` 独立接口服务、`electron/` 桌面壳；旧 `app/` 已不存在。`server/api/**` 现有 67 条冻结路由文件，另有路由辅助文件。
+- 当前发布相关脚本仍是普通 semver、Vite 构建和 electron-builder；最近 6 个提交完成并修复了 `v1.0.0` 发布流水线，`HEAD` 与本地 `origin/main` 都在 `09aee61`。
+- `AGENTS.md` 的旧文件地图、Next.js 服务图、`app/api/**`、`app/globals.css` 和“不得运行 next build”已经不能指导当前开发；应改成 Vite/独立服务端的现役规则，并把迁移历史留在 Git/`BLOCKED.md`，不保留两套现役架构。
+- `package.json` 描述仍写“pi coding agent 的 web UI”，而仓库已有通用任务内核；这是产品定位可能偏窄，需与中英文 README 的首屏定位共同裁决。
+- 中英文 README 的开发入口已失真：`npm run dev` 实际同时启动 5173 页面服务和 30141 接口服务，用户应打开 5173；文档仍让用户打开 30141，并误称开发命令会自动开浏览器。
+- README 同一段先给出 `npm run build` 作为生产运行步骤，随后又说开发时不要运行 `npm run build`、会写 `.next`；当前构建只写 `web/dist`，这条旧警告应删除，保留“不运行不存在的 `next build`”没有实际指导价值。
+- README 桌面说明仍称 Electron 打包“同一个 Next.js 服务”，项目结构仍从不存在的 `app/` 开始；现役结构应改为 `web/`、`server/`、`components/`、`lib/`、`electron/`。
+- 生产服务仍默认监听 30141，并直接托管 `web/dist`；开发时 5173 通过代理访问 30141。根页面只有构建产物存在时才能由生产服务提供。
+- 发布清单的质量门禁仍引用 `npm run release`，该脚本会跑 Vite 构建；清单中“不要运行 next build”的历史说明已经过期，CI 也明确执行 `release:win` / `release:mac` 的 Vite 构建。
+- 旧路径在历史文档里不一定错误：`docs/SYNC-v0.8.1.md` 和 `ARCHITECTURE_REVIEW.md` 明确记录迁移前快照，应保留历史语境；需要修改的是 README、AGENTS 和 release checklist 这类现役操作入口。
+- `docs/general-agent-kernel-phase-2.md` 的 `app/api/agent/*` 位于“上游同步风险区”但没有标明历史路径，容易被当成现役；应改成当前 `server/api/agent/*`，而“内核不得依赖 Next”可保留为兼容边界表述或改成更一般的界面框架依赖。
+- 路由注册器会递归发现 `server/api/**/route.ts`，把目录参数映射为 Hono 路由并加载 GET/POST/PUT/PATCH/DELETE 导出；新增服务端接口必须放在该目录并维持对应导出。
+- 当前 `.gitignore` 仍保留 `.next` 和 `next-env.d.ts` 作为迁移遗留 ignore，但 Vite 真正构建目录是 `web/dist`，桌面包目录是 `dist-electron`；本轮只把 `.next` 视为可重建残留候选，不顺手改 ignore 或 lint 配置。
+- Phase 2 文档把“未实现持久任务、多个运行、能力注册”等写成开放现状，但 Phase 3 和当前代码已经实现其中大部分；应把它改成明确的阶段历史，并链接 Phase 3，避免旧阶段清单冒充当前待办。
+- `ARCHITECTURE_REVIEW.md` 是 2026-07-28 的评估与实施证据，里面的行号、`app/api/**` 和测试数量都是当时快照；保留正文历史，顶部补“迁移前快照、当前入口看 README/AGENTS”即可。
+- `BLOCKED.md` 顶部仍称 31 个“ 2”重名副本待裁决，但本轮初始 `git status` 干净；需要用全盘重名扫描确认后，把 V3 从当前阻塞改成已消失/历史问题。V7 的系统通知横幅与真人点击证据仍属于真实 `pending`，不可替用户关闭。
+- Phase 3 的持久层、恢复语义和接口合同与当前目录无冲突；只需补充当前路由实现位于 `server/api/tasks/**`，无需重写机制。
+- README 的“已同步 v0.8.1”已经落后于当前 Git 历史：2026-07-28 的 `86a2222` 已包含国际化、项目信任、状态栏和请求加固等后续上游主题；旧记忆把它记录为对 upstream `v0.8.2` 的选择性适配。写回前还需从提交证据确认措辞，避免把 fork 的同名 `v0.8.2` 标签误当上游标签。
+- 当前仓库只配置 `origin`，本地同名 `v0.8.2` 指向 fork 提交 `a579332`；因此 README 若保留同步基线，必须明确“上游提交/选择性适配”，不能只写本地标签名。
+- 原先 31 个重名副本的文件内容已经不在，但 `git clean -nd` 仍能看到 30 个 `server/api/** 2/` 空目录，另有已退役的空目录 `server/api/web-access/`；它们不受 Git 跟踪且没有内容，是高置信删除候选，未确认前全部保留。
+- 可重建工作区体量：`.next` 约 1.1G、`web/dist` 约 6.3M、`node_modules` 约 1.6G；`.next` 是退役框架残留，`web/dist` 是当前生产入口所需构建物，不能仅按“被 ignore”一概删除。
+- `.pi-subagents` 两份制品、`.workbuddy` 一份记忆和三份 `.zcode` 计划均属于 Agent 会话面；前两类已被 Git 跟踪，不能视为普通缓存自动删除，需判断唯一证据后列入用户确认清单。
+- 当前 Git 历史已直接确认：2026-07-28 先对上游 `v0.8.2`/`b6116d10` 做完整差异审计，再由 `86a2222` 落地相关安全与界面主题；README 的同步基线可安全更新为“选择性适配 upstream v0.8.2 (`b6116d10`)”，并注明 fork 同名标签不是上游对象。
+- `.pi-subagents/artifacts/47cce57c_temp-core-check_0_input.md` 只是“只回复 TEMP_CORE_OK”的一次性验收输入，配套输出为空；没有系统机制或用户数据，属于高置信删除候选。
+- `.workbuddy/memory/2026-07-30.md` 记录斜杠命令来源，但数量与现役扩展集合已漂移；其中稳定机制应写入项目规则的“随包扩展”边界，原会话记忆随后列删除候选，避免它继续当第二份架构文档。
+- 三份 `.zcode/plans` 分别是会话删除、MCP 命令迁移和子代理集成的历史方案；它们位于 ignore 目录且不是 Git 唯一历史，默认列为会话残留候选，不把方案文本并入现役 README。
+- `web/dist` 在 2026-08-01 14:52 左右由当前 Vite 构建生成，当前生产入口可以直接使用；`logs/pi-web-desktop.log` 是 14:53 的运行日志，可能含本轮桌面验收信息，清场前保留。
+- 当前随包扩展的唯一权威注册表是 `lib/bundled/index.ts`，现役只有 `pi-mcp-adapter` 与 `pi-subagents`；会话工厂通过同一附加扩展路径注入并避免重复安装，规则文档应讲这个机制，不再保存旧命令数量快照。
+- `pi-subagents` 启动前会把 `PI_SUBAGENT_PI_BINARY` 指向已安装 SDK 的真实可执行入口；用户预设该环境变量时保持不变。Agent/settings/chains 的配置入口已在 `server/api/subagents/**` 和 `SubagentsConfig` 中实现。
+- 现役主题变量位于 `web/globals.css`，除旧基础色外还有抬升面、强边框、柔和强调、焦点、危险/警告/成功、圆角、阴影和过渡变量；AGENTS 末尾旧的 `app/globals.css` 变量摘要不完整。
+- `lib/app-settings.ts` 当前只认 `defaultCwd`，写入时会重建整个 settings 文档；如果未来增加未知字段，这会与“配置读写不丢用户数据”的长期约束冲突。本轮不改业务代码，作为 `out-of-scope` 风险留在汇报。
+- 本轮复核时上级 `Code/CLAUDE.md` 仍原样存在；它不是当前 Codex 项目规则链的一部分，也没有被本轮修改。
+- `BLOCKED.subagents.md` 的“9 个内置角色待口径裁决”已经被 2026-07-31 的补丁决策取代：现役 `pi-subagents@0.37.2` 清单只保留扩展入口，包内 `agents/` 已被补丁删除，当前 builtin catalog 为空。该阻塞应标成历史已关闭，兼容目录事实仍保留。
+- `PROGRESS.subagents.md` 是可复现的实施凭证，里面的旧 `next dev` 只属于当时验收过程，不能批量改成 Vite；顶部“能力精简”已准确反映现役补丁结果。
+- 中英文 worktree 文档与当前创建目录、主工作树保护、脏目录 409/强制确认和会话归组行为一致，判定 `verified-current`，无需修改。
+- `CHANGELOG.md` 是历史版本叙事，里面的 Next.js 启动事故与 v0.8.1 同步路径按发生时事实成立；不把迁移后的路径机械写回历史。
+- `docs/release.md` 当前仍指导维护者在 tag 推送后手工创建 Release，但现役工作流会在 Windows 构建前自动预创建、上传 Windows/macOS 资产并在最后解除草稿；这是会导致重复/竞态的现役操作冲突，必须更新。
+- AGENTS 的 MCP 说明也已漂移：现役补丁删除了 `/mcp`、`/mcp-auth` 与终端面板，网页设置页通过进程内控制通道直接做重连、OAuth 认证和清除认证；旧的“网页 OAuth 不在范围内、去 CLI 执行”必须删除。
+- 文件允许根、MCP 六层配置、密钥遮罩与原值恢复仍和源码一致；其中 `file-access.ts` 只有一条“Next.js hot-reload”源代码注释是迁移遗留，实际设计意图是把短缓存放在全局对象上供服务端模块共享。
+- 非 Markdown 知识面仍有一组迁移残留：HTTP 调度器、允许根、移动端断点、新会话路由注释还写旧框架/旧路径；这些只需改注释，不改变行为。
+- `scripts/route-inventory.txt` 仍保存 67 条 `app/api/**`，冒烟脚本再逐条替换成 `server/api/**` 后检查。它虽然能过，但让已删除的目录继续充当权威清单；应把清单直接改为现役路径，并同步简化冒烟断言。
+- 10 分钟会话空闲回收、15 秒运行中对账、页面可见性/联网触发对账、手工重连游标和全局会话/启动锁均在当前源码命中，AGENTS 可保留这些约束，去掉“依赖 Next 热重载”的解释。
+
+### 事实矩阵终稿
+
+| 事实面 | 状态 | 当前结论与证据 |
+|---|---|---|
+| 代码 | `changed-and-verified` | 当前是 Vite 页面 + Hono 接口/静态服务，Pi 为唯一注册运行时；67 条 `server/api/**/route.ts` 与清单逐项一致。两条漂移测试已改回现役契约，未改业务行为。 |
+| 运行态 | `verified-current` | 隔离数据目录的接口冒烟为 15/15，含会话创建与 3 条 SSE；开发模式也真实启动在一次性 5179/30149，页面、Vite 接口转发和接口直连均返回 200，标题为 Pi Web，服务与临时目录已回收。 |
+| 文档 | `changed-and-verified` | 双语 README、发布清单、Phase 2/3、worktree 文案、Changelog 和历史快照提示已对齐；14 份受影响文档本地链接通过。 |
+| 规则 | `changed-and-verified` | AGENTS 保留原结构，只纠正端口、服务、路径、MCP OAuth 和样式入口，并把过期逐文件地图缩成目录级地图；当前体量低于 32 KiB 预算 70%。 |
+| 记忆 | `generated-read-only` | Codex 记忆只读；其中仍用 Next.js 描述当前项目，已作为陈旧查找线索处理，但无用户授权时不写回。 |
+| 工作区 | `pending` | 没有分支/worktree 残留；清理候选已分级，必须在完整汇报后取得用户确认，当前一个都不删除。 |
+
+### 发布与远端现状
+
+- 公共 GitHub API 实测 `v1.0.0` Release 为 `draft=false`、`prerelease=false`，同时存在 Windows 安装包/更新元数据与 universal macOS DMG/更新元数据；发布时间为 2026-08-01。
+- 对应 tag 指向 `a0deae3`，最新成功发布工作流为 `30691436090`；当前 `main@09aee61` 比 tag 多两个发布链路修复提交，因此只能说 Release 已在线，不能说当前 HEAD 已发布。
+- `.github/workflows/release.yml` 不执行 `npm run check`；`docs/release.md` 已把本地完整门禁列为推 tag 前的必做步骤。
+
+### 清场候选分级
+
+- 低风险：31 个空目录、`.git/index 2`（整树等于历史提交 `9775393`，无唯一暂存内容）、`.DS_Store`、退役 `.next`、普通日志、两份类型缓存。
+- 可重建但会影响立即运行：污染的 `node_modules` 应整体 `npm ci` 重建，不逐个删除 4,033 个重名文件；`web/dist` 是生产/桌面当前入口，删除后必须重新构建。
+- 需单独确认：仍在运行工具相关的 `.zcode`；已跟踪 `.pi-subagents`、`.workbuddy`、`PROGRESS.subagents.md`、`BLOCKED.subagents.md`；过时但被 Git 跟踪的 `docs/screenshot2.png`。
+- 不建议本轮处理：约 4 MiB 不可达 Git 对象收益太小，交给 Git 自维护；没有唯一代码，也没有理由手动垃圾回收。
