@@ -21,9 +21,6 @@
   "engines": {
     "node": ">=20"
   },
-  "bin": {
-    "pi-mcp-adapter": "cli.js"
-  },
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
@@ -54,7 +51,6 @@
     "video": "https://github.com/nicobailon/pi-mcp-adapter/raw/refs/heads/main/pi-mcp.mp4"
   },
   "files": [
-    "cli.js",
     "agent-dir.ts",
     "index.ts",
     "error-signal.ts",
@@ -69,8 +65,6 @@
     "direct-tools.ts",
     "commands.ts",
     "prompts.ts",
-    "onboarding-state.ts",
-    "mcp-setup-panel.ts",
     "types.ts",
     "ui-stream-types.ts",
     "config.ts",
@@ -91,18 +85,14 @@
     "ui-server.ts",
     "glimpse-ui.ts",
     "npx-resolver.ts",
-    "oauth-handler.ts",
     "mcp-auth.ts",
     "mcp-oauth-provider.ts",
     "mcp-callback-server.ts",
     "mcp-auth-flow.ts",
-    "mcp-panel.ts",
-    "panel-keys.ts",
     "mcp-trace.ts",
     "logger.ts",
     "errors.ts",
     "app-bridge.bundle.js",
-    "banner.png",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

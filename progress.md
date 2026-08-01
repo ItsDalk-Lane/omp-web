@@ -1026,3 +1026,45 @@ VERIFY PASS 7 checks (positive + negative + recovery)
 - ??：extensions/、scripts/verify-bundled-extensions.mjs
 - 白名单外零改动；lib/bundled/subagents.ts 在白名单内但按陷阱②未动。
 - 注记：extensions/pi-subagents/agents 为空目录，Git 不跟踪空目录；listMarkdownFiles 对缺失目录返回空，全新克隆行为与现况一致。
+
+## 内嵌扩展死代码精简（2026-08-01）
+
+### 理解（任务 0，≤10 行）
+
+1. 目标：按任务 1 名单精确删除 extensions/ 下已查实零引用的文件，同步删 2 个 package.json 的对应字段，在用功能逐字节不变。
+2. 顺序：任务 0 基线核对 → 先单独提交上一任务已完成的内嵌扩展交付（否则 extensions/ 未跟踪，git status 无法呈现删除）→ 任务 1 删改 → 任务 2 三条门禁＋指纹 diff。
+3. 最大风险：误伤动态加载禁区（pi-args.ts 按绝对路径拼给子 pi 进程、async-execution.ts 按路径加载 runner、prompts/ 运行时按目录读、app-bridge.bundle.js 按路径 readFile）——名单外一律不碰。
+4. 让步顺序：功能不变 > 检查全绿 > 删得干净；多删一个即失败。
+5. 已发现任务书出入两处：名单逐项实为 8 个文件（书内三处写 9，删完文件数将是 201 非 200）；pi-subagents 的 bin 指向 install.mjs 但白名单只许删两个 exports 子路径，删后 bin 悬空。均写 BLOCKED.md。
+
+### 任务 0：基线核对（完成）
+
+- [x] `npm run check` 退出码 0：typecheck、lint 通过；主测试 292 pass / 0 fail / 0 skipped / 0 todo；pi-adapter 11 pass / 0 fail / 0 skipped / 0 todo；合计 303。与任务书一致。
+- [x] `node scripts/smoke-api.mjs` 退出码 0：`SMOKE PASS 15 checks; 67 route modules present`。与任务书一致。
+- [x] `node scripts/verify-bundled-extensions.mjs` 退出码 0：`VERIFY PASS 7 checks (positive + negative + recovery)`，含改名目录反向验证。与任务书一致。
+- [x] `find extensions -type f | wc -l` = 209，与任务书一致。
+- [x] 上一任务（内嵌 pi 扩展）四项任务已全部完成且有验收证据，但其交付一直未提交，extensions/ 处于未跟踪状态，本任务「git status 恰好 N 删＋4 改」的验收无从呈现。处置：先把该交付单独提交为 `3a53f76`（220 文件，含 patches/ 删除与 verify 脚本；白名单外的 `eslint.config 2.mjs` 未纳入、保持不动），本任务的删改留在工作区作为本任务交付。此为任务书未规定的插入步骤，理由如上；猜错代价：main 多一个保存已完成工作的提交。
+- [x] 提交后 `git status --short --branch`：`## main...origin/main [ahead 1]`，仅剩未跟踪的 `eslint.config 2.mjs`（实测与现役 eslint.config.mjs 内容不同，非字节副本，不动，记 BLOCKED.md）。
+- [x] 删除前指纹已存 `/tmp/pre-prune.txt`（209 行）。
+- [x] 8 个名单目标文件全部存在；`scripts/verify-bundled-extensions.mjs` 只验证适配器加载/缺失行为，不枚举文件清单，删名单文件不影响其断言。
+
+### 任务 1：按名单删除（完成）
+
+- [x] 删除前零引用抽查（rg 全仓，排除 node_modules/web/dist）：
+  - `oauth-handler.ts`/`onboarding-state.ts`：除自身与 adapter `package.json` 的 `files` 清单（npm 发布专用，本仓库按目录加载，惰性）外零引用。
+  - `render-helpers.ts`：全仓零引用；`selector.ts` 的 `fuzzyFilter` 确认导自 `@earendil-works/pi-tui`，与本案无关。
+  - `src/api/capability-ceiling.ts`/`src/api/preflight.ts`：代码引用全部指向 `src/runs/shared/capability-ceiling.ts`（保留）或文档；`pi-subagents/index.ts` 只 re-export `./src/extension/index.ts`；api 目录内无 `./preflight`/`./capability-ceiling` 相对导入。
+  - `cli.js`/`install.mjs`/`banner.png`：仅两个 `package.json` 的 bin/files 与 README 图片引用；无动态 `import()` 消费者。
+- [x] 删除 8 个名单文件（rm）：adapter 的 `oauth-handler.ts`、`onboarding-state.ts`、`cli.js`、`banner.png`；subagents 的 `src/tui/render-helpers.ts`、`src/api/capability-ceiling.ts`、`src/api/preflight.ts`、`install.mjs`。
+- [x] `extensions/pi-mcp-adapter/package.json` 只删 `"bin"` 字段；`extensions/pi-subagents/package.json` 的 exports 只删 `"./capability-ceiling"`、`"./preflight"` 两个子路径（其余字段逐字节未动，两文件 JSON 校验通过）。
+- [x] 两个 PROVENANCE.md 各追加一段删除记录（删了哪些、依据、已知残留）。
+- [x] 验收（2026-08-01 实跑）：`git status --short -- extensions/` 恰好 8 D＋4 M、无其它；全量 `git status --short` 额外只有本任务簿记 `M progress.md` 与白名单外既有散落文件 `?? "eslint.config 2.mjs"`；`find extensions -type f | wc -l` = **201**。
+- [!] 任务书三处写「9 个文件/200 计数/9 删」，但任务 1 名单逐项只有 8 个；按「只许删名单内文件，多删一个算失败」执行名单，实测为 8 删＋4 改、计数 201。出入证据与判断已写 BLOCKED.md 最上面。
+
+### 任务 2：门禁复跑与指纹核对（完成）
+
+- [x] `npm run check` 退出码 0（/tmp/post-check.log）：typecheck、lint 通过；主测试 `tests 292 / pass 292 / fail 0 / skipped 0`，pi-adapter `tests 11 / pass 11 / fail 0 / skipped 0`，合计 303 ≥ 303、skipped 0，与基线持平。
+- [x] `node scripts/smoke-api.mjs` 退出码 0：`SMOKE PASS 15 checks; 67 route modules present`（/tmp/post-smoke.log）。
+- [x] `node scripts/verify-bundled-extensions.mjs` 退出码 0：`VERIFY PASS 7 checks (positive + negative + recovery)`；反向阶段实测改名目录后日志告警 `[pi-web] bundled pi-mcp-adapter not found; MCP support disabled for new sessions` 且 mcpStatus 轮询 15s 始终缺失（红），还原后快照再现、日志无告警（绿）（/tmp/post-verify.log）。
+- [x] 指纹核对：`find extensions -type f | sort | xargs shasum -a 256 > /tmp/post-prune.txt`（201 行；基线 /tmp/pre-prune.txt 209 行）。`diff` 差异路径恰好 12 个＝8 个被删文件（仅 `<` 行：banner.png、cli.js、oauth-handler.ts、onboarding-state.ts、install.mjs、src/api/capability-ceiling.ts、src/api/preflight.ts、src/tui/render-helpers.ts）＋4 个被改文件（哈希对变化：两个 package.json、两个 PROVENANCE.md）；其余 197 个文件哈希一字不差。任务书预期「9 删＋4 改＝13」，实际 8＋4＝12，原因同上（名单实为 8 个）。
+- [x] 残留盘点：`src/tui/` 删后仍余 fleet-status/fleet-transcript/fleet/render 四个在用文件，未产生空目录；`agents/` 空目录依旧（Git 本就不跟踪空目录）；`pi-subagents/package.json` 的 `"bin"` 仍悬空指向已删 install.mjs（白名单只许删 exports 两个子路径，未动）；adapter `package.json` 的 `files` 清单仍列已删的 cli.js/oauth-handler.ts/onboarding-state.ts/banner.png（npm 发布专用、惰性，未动）；README/CHANGELOG 对 banner.png 与两个 API 子路径的提及按规矩保留。均录入 BLOCKED.md。

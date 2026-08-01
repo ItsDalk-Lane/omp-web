@@ -1,5 +1,37 @@
 # BLOCKED.md（偏差与裁决记录）
 
+## 内嵌扩展死代码精简（2026-08-01）
+
+当前状态：无未解决阻塞；任务 0–2 全部完成，三条门禁复跑全绿。以下为本任务与任务书的出入及按规矩留档的未做事项。
+
+### 任务书计数出入 D1. 删除名单实为 8 个文件，非书内三处所写的 9 个
+
+- 任务书三处写「只许删名单内 9 个文件」「文件数 209 → 200」「git status 恰好 9 删＋4 改」，指纹核对又写「差异行必须恰好是 9 个被删文件＋4 个被改文件」。
+- 但任务 1 的逐项名单只有 8 个：pi-mcp-adapter 的 `oauth-handler.ts`、`onboarding-state.ts`、`cli.js`、`banner.png`；pi-subagents 的 `src/tui/render-helpers.ts`、`src/api/capability-ceiling.ts`、`src/api/preflight.ts`、`install.mjs`。
+- 裁决：规则优先级为「多删一个（尤其动态加载禁区）算失败」，故严格按 8 项名单执行，未自行猜测第 9 个目标。
+- 实测结果（全部已贴入最终汇报）：8 删＋4 改；`find extensions -type f | wc -l` = 201（非 200）；指纹 diff 差异路径 12 个（非 13）；三条门禁（check 303、smoke 15、verify 7）与基线完全一致。
+
+### 已解决 D2. `extensions/pi-subagents/package.json` 的 `"bin"` 悬空指向已删的 install.mjs
+
+- 该文件含 `"bin": { "pi-subagents": "install.mjs" }`，而 install.mjs 在删除名单内、bin 字段不在可改白名单内（白名单只许删 exports 的 `./capability-ceiling`、`./preflight` 两个子路径）。
+- 验收阶段裁决：bin 悬空与 exports 清理属同一类清单修正，已由验收方直接删除该 bin 字段（2026-08-01），exports 保持 `.` / `./background-work` / `./delegation` 三项。
+
+### 部分解决 D3. 文档与惰性清单仍提及已删文件
+
+- `extensions/pi-mcp-adapter/README.md:2` 仍引用 `banner.png`（img 标签，任务书要求 README 保留，未动）。
+- `extensions/pi-subagents/README.md` 有 9 处、`CHANGELOG.md` 有 6 处提及 `capability-ceiling`/`preflight`（含已删的两个 API 子路径导出），同属保留文档，未动。
+- 验收阶段已解决的部分：`pi-mcp-adapter/package.json` 的 `files` 数组中原列 7 个不存在条目（本次删的 4 个 + 补丁期删的 mcp-panel/mcp-setup-panel/panel-keys），已由验收方按「实际存在才保留」清掉，52 → 45 条（2026-08-01）。`pi-subagents/package.json` 的 `files` 全为 glob 模式，语义不受影响，未动。
+- 注意现役代码使用的是 `src/runs/shared/capability-ceiling.ts`（保留），文档提及不影响运行。
+
+### 白名单外观察 D4. 未跟踪散落文件 `eslint.config 2.mjs`
+
+- 开工即存在于仓库根目录，与现役 `eslint.config.mjs` 内容不同（非字节副本），疑似历史同步副本（参见 V3 同类事件）。
+- 非本任务产物、不在白名单，未动、未纳入提交；是否清理由用户裁决。
+
+### 留档 D5. `extensions/pi-subagents/agents/` 空目录依旧
+
+- Git 不跟踪空目录；`listMarkdownFiles` 对缺失目录返回空，全新克隆行为与现况一致（沿用上一任务结论）。未加占位文件，以免改动内嵌内容。
+
 ## 本轮收尾任务（2026-08-01）
 
 当前状态：业务实现没有已知阻塞；系统通知横幅与真人点击仍待人工终判。知识收尾发现的配置写入风险、审计中消失的未跟踪规则文件和依赖审计告警仍待后续处理；用户已明确授权的 A+B 清场已完成。
