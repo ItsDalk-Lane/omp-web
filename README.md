@@ -2,8 +2,8 @@
 
 [中文文档](./README.zh-CN.md)
 
-Local web and desktop workbench for the [pi coding agent](https://github.com/badlogic/pi-mono), with a durable task/run layer around Pi sessions.
-This repository is a maintained fork of [agegr/pi-web](https://github.com/agegr/pi-web), and keeps upstream attribution while focusing on project-specific runtime, adapter, and compatibility work. Pi is currently the only registered runtime.
+Local web and desktop workbench for the [oh-my-pi coding agent](https://github.com/can1357/oh-my-pi), with a durable task/run layer around omp sessions.
+This repository is a maintained fork of [agegr/pi-web](https://github.com/agegr/pi-web), and keeps upstream attribution while focusing on project-specific runtime, adapter, and compatibility work. Pi is currently the only registered runtime, running on **@oh-my-pi/pi-coding-agent 17.2.4**.
 
 ## Quick Start
 
@@ -71,13 +71,27 @@ npm run dev
 - **Switch models per session**: choose from Pi's read-only model list without leaving the conversation.
 - **Track durable work**: sessions now reconcile into persistent Tasks/Runs with an event journal and artifact catalog that survive server restarts.
 
+## First-time provider setup
+
+Pi Web has no built-in provider login or API-key management. Configure credentials once via the **omp CLI** (`omp` command, bundled in `@oh-my-pi/pi-coding-agent`), which writes to `~/.omp/agent/`:
+
+```bash
+# Log in to a provider (opens browser / prompts for key)
+omp login
+
+# Or edit model/provider config directly
+# ~/.omp/agent/models.yml
+```
+
+Pi Web reads this directory at startup. After setup, new sessions can pick the configured provider/model from the chat input's model selector.
+
 ## Notes
 
-- **Data directory**: Pi Web reads `~/.pi/agent/sessions` by default. Set `PI_CODING_AGENT_DIR` to point at another pi agent directory.
-- **Task runtime database**: Pi Web stores durable task/run/artifact/event state in `PI_WEB_DATA_DIR`, or by default in `<PI_CODING_AGENT_DIR or ~/.pi/agent>/pi-web/kernel.sqlite`.
+- **Data directory**: Pi Web reads `~/.omp/agent/sessions` by default. Set `PI_CODING_AGENT_DIR` to point at another omp agent directory.
+- **Task runtime database**: Pi Web stores durable task/run/artifact/event state in `PI_WEB_DATA_DIR`, or by default in `<PI_CODING_AGENT_DIR or ~/.omp/agent>/pi-web/kernel.sqlite`.
 - **LAN API token (optional)**: in production, set `PI_WEB_LAN_API_TOKEN` to require `Authorization: Bearer <token>` or `x-pi-web-token` on non-loopback API requests. The browser UI does not add either header, while the Vite development proxy reaches the API through loopback and bypasses this check. Treat the token as a direct-API/reverse-proxy control, not full LAN UI authentication.
-- **Session files**: files are stored as `~/.pi/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`.
-- **Model config and auth**: Pi Web reads model lists/defaults but no longer edits `models.json` or manages provider credentials. Use the Pi CLI for those tasks.
+- **Session files**: files are stored as `~/.omp/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`.
+- **Model config and auth**: Pi Web reads model lists/defaults but no longer edits `models.yml` or manages provider credentials. Use the omp CLI (`omp` command) for those tasks.
 - **oh-my-pi migration baseline**: phase 1 removed bundled MCP/subagents, plugin and skill management, the Pi extension runtime, and web model/auth management. Settings now contains only Advanced/Workspace.
 - **File access**: file browsing and preview are scoped to the selected project directory and working directories that appear in sessions.
 - **Git worktrees**: see [Worktrees in Pi Web](./docs/worktrees.md) for when the switcher appears, how new worktrees are created, and what removal does.
@@ -124,6 +138,7 @@ npm run check
 - Latest selectively adapted upstream baseline: upstream `v0.8.2`, commit `b6116d10b45e6e0d83e451d1a72f7acd18fea038`
 - This is a selective compatibility port, not a whole-tree merge. The fork's own `v0.8.2` tag has separate history.
 - The earlier `v0.8.1` audit remains in [`docs/SYNC-v0.8.1.md`](./docs/SYNC-v0.8.1.md).
+- **oh-my-pi migration**: since `v1.0.1`, Pi Web runs on [@oh-my-pi/pi-coding-agent](https://github.com/can1357/oh-my-pi) 17.2.4 instead of the upstream pi SDK. The upstream v0.8.2 baseline above is the pi-era historical record.
 
 ## Desktop App (Electron)
 

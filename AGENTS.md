@@ -135,7 +135,6 @@ lib/persistence/      SQLite database, migrations, and repositories
 lib/rpc/              live session registry, commands, and operations
 electron/             desktop main process, preload, and launch helpers
 scripts/              development, audit, smoke, and release helpers
-patches/              package patches applied after install
 ```
 
 `scripts/route-inventory.txt` is the exact current list of `server/api/**/route.ts` modules. Use source search for individual component or hook ownership instead of growing another exhaustive map here.
@@ -222,14 +221,14 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 - `/api/cwd/validate`, `/api/default-cwd`, and `/api/worktrees` call `allowFileRoot()` when they make a new location browsable.
 
 ### Extensions, skills, and prompts
-- Web sessions pass `noExtensions: true` to the SDK resource loader. User-installed Pi extensions, their tools/slash commands/UI, and lifecycle hooks do not run in Pi Web.
+- Web sessions pass `disableExtensionDiscovery: true` to the SDK resource loader. User-installed Pi extensions, their tools/slash commands/UI, and lifecycle hooks do not run in Pi Web.
 - SDK skill and prompt-template loading remains enabled. `get_commands` reads those resources directly from the live session.
 - Plugin and skill installation/toggling are no longer web features; manage those resources outside Pi Web during the migration.
 
 ### Model discovery and auth
 - `GET /api/models` is read-only and returns the models plus `defaultModel` resolved from Pi configuration.
 - `ModelSelector` and `set_model` still switch the model inside a live session.
-- Provider login, API-key storage, model testing, and `models.json` editing are no longer exposed in the web UI. Use the Pi CLI during the migration.
+- Provider login, API-key storage, model testing, and `models.yml` editing are no longer exposed in the web UI. Use the omp CLI (`omp` command) during the migration.
 
 ### Completion sound
 - `hooks/useAudio.ts` stores the toggle in `localStorage` as `pi-sound-enabled` and reuses one `AudioContext`.

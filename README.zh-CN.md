@@ -2,8 +2,8 @@
 
 [English](./README.md)
 
-[pi 编程智能体](https://github.com/badlogic/pi-mono) 的本地网页与桌面工作台，并在 Pi 会话外补上一层可持久化的任务与运行记录。
-本仓库是 [agegr/pi-web](https://github.com/agegr/pi-web) 的维护分支（fork），保留上游归属，并针对本项目做运行层、适配层与兼容层改造。目前实际注册的运行时只有 Pi。
+[oh-my-pi 编程智能体](https://github.com/can1357/oh-my-pi) 的本地网页与桌面工作台，并在 omp 会话外补上一层可持久化的任务与运行记录。
+本仓库是 [agegr/pi-web](https://github.com/agegr/pi-web) 的维护分支（fork），保留上游归属，并针对本项目做运行层、适配层与兼容层改造。目前实际注册的运行时只有 Pi，基于 **@oh-my-pi/pi-coding-agent 17.2.4**。
 
 ## 快速开始
 
@@ -71,13 +71,27 @@ npm run dev
 - **按会话切换模型**：直接从 Pi 提供的只读模型列表中选择，不必离开当前对话。
 - **持久跟踪任务**：会话现在会同步为可持久化的 Task/Run，并带有事件日志与 Artifact 目录，服务重启后仍可恢复状态。
 
+## 首次配置 Provider
+
+Pi Web 自身不提供 provider 登录或 API key 管理界面。首次使用时请通过 **omp CLI**（`omp` 命令，随 `@oh-my-pi/pi-coding-agent` 提供）完成配置，写入 `~/.omp/agent/`：
+
+```bash
+# 登录某个 provider（打开浏览器或提示输入 key）
+omp login
+
+# 或直接编辑模型/provider 配置
+# ~/.omp/agent/models.yml
+```
+
+Pi Web 启动时会自动读取该目录。配置完成后，新会话可在聊天输入框的模型选择器里选用已配置的 provider/模型。
+
 ## 注意事项
 
-- **数据目录**：默认读取 `~/.pi/agent/sessions` 下的会话文件。可通过环境变量 `PI_CODING_AGENT_DIR` 指定其他 pi agent 目录。
-- **任务运行时数据库**：持久化的 Task/Run/Artifact/Event 状态保存在 `PI_WEB_DATA_DIR` 指向的位置；未设置时默认使用 `<PI_CODING_AGENT_DIR 或 ~/.pi/agent>/pi-web/kernel.sqlite`。
+- **数据目录**：默认读取 `~/.omp/agent/sessions` 下的会话文件。可通过环境变量 `PI_CODING_AGENT_DIR` 指定其他 omp agent 目录。
+- **任务运行时数据库**：持久化的 Task/Run/Artifact/Event 状态保存在 `PI_WEB_DATA_DIR` 指向的位置；未设置时默认使用 `<PI_CODING_AGENT_DIR 或 ~/.omp/agent>/pi-web/kernel.sqlite`。
 - **LAN API Token（可选）**：生产模式设置 `PI_WEB_LAN_API_TOKEN` 后，非 loopback 的 API 请求必须携带 `Authorization: Bearer <token>` 或 `x-pi-web-token`。浏览器页面不会添加这两个请求头，而 Vite 开发代理会通过 loopback 访问接口并绕过这项检查；因此它只能作为直接 API/反向代理控制，不能当作完整的局域网页面鉴权。
-- **会话文件**：路径形如 `~/.pi/agent/sessions/<编码后的工作目录>/<时间戳>_<uuid>.jsonl`。
-- **模型配置与认证**：Pi Web 仍读取模型列表和默认模型，但不再编辑 `models.json` 或管理 provider 凭据；这些操作迁移期间请使用 Pi CLI。
+- **会话文件**：路径形如 `~/.omp/agent/sessions/<编码后的工作目录>/<时间戳>_<uuid>.jsonl`。
+- **模型配置与认证**：Pi Web 仍读取模型列表和默认模型，但不再编辑 `models.yml` 或管理 provider 凭据；这些操作迁移期间请使用 omp CLI（`omp` 命令）。
 - **oh-my-pi 迁移基线**：第一阶段已移除内置 MCP/subagents、Plugins/Skills 管理、Pi Extension 运行层及 Web 端 Models/Auth 管理；设置菜单目前仅保留 Advanced/Workspace。
 - **文件访问**：文件浏览和预览面向当前选择的项目目录，以及会话中已出现过的工作目录。
 - **Git worktree**：什么时候显示切换器、新建目录在哪里、删除会影响什么，见 [Pi Web 里的 Worktree](./docs/worktrees.zh-CN.md)。
