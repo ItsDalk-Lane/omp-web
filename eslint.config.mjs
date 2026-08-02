@@ -15,7 +15,6 @@ const eslintConfig = [
       ".next/**",
       "web/dist/**",
       "dist-electron/**",
-      "extensions/**",
     ],
   },
   {

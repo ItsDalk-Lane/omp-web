@@ -1,4 +1,4 @@
-import type { AgentMessage, ExtensionUiRequest } from "../../types";
+import type { AgentMessage } from "../../types";
 import type { RunId, TaskId } from "../../kernel";
 import { createKernelEvent } from "../../kernel";
 import { normalizePiMessage } from "./pi-message-adapter";
@@ -72,17 +72,6 @@ export function toKernelEventFromPiEvent(event: PiRuntimeEvent, context: PiEvent
         result: isRecord(event.result) ? event.result : null,
         errorMessage: typeof event.errorMessage === "string" ? event.errorMessage : undefined,
       }, source, context.operationId);
-    case "extension_ui_request":
-      if (!isRecord(event)) return null;
-      return createKernelEvent("extension.ui.requested", context.taskId, context.runId, {
-        request: event as ExtensionUiRequest,
-      }, { kind: "extension", adapter: "pi", nativeType }, context.operationId);
-    case "extension_error":
-      return createKernelEvent("extension.failed", context.taskId, context.runId, {
-        extensionPath: typeof event.extensionPath === "string" ? event.extensionPath : undefined,
-        event: typeof event.event === "string" ? event.event : undefined,
-        errorMessage: typeof event.error === "string" ? event.error : "Extension command failed",
-      }, { kind: "extension", adapter: "pi", nativeType }, context.operationId);
     default:
       return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
         nativeType,

@@ -17,7 +17,6 @@ export interface SlashCommandGroup {
 
 const SOURCE_LABEL: Record<SlashCommandSource, string> = {
   builtin: "内置",
-  extension: "扩展",
   prompt: "提示词",
   skill: "技能",
 };
@@ -75,7 +74,7 @@ export function SlashCommandMenu({
       <div style={{ maxHeight: "calc(min(56vh, 460px) - 34px)", overflowY: "auto", padding: 10 }}>
         {!loading && commandCount === 0 ? (
           <div style={{ padding: "2px 2px 4px", fontSize: 12, color: "var(--text-dim)" }}>
-            未找到扩展、提示词或技能命令
+            未找到提示词或技能命令
           </div>
         ) : (
           groups.map((group) => (
