@@ -84,14 +84,30 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "vendor/bun/win32-x64/",
+          "to": "bun-bin/x64/"
+        }
+      ]
     },
     "mac": {
       "target": "dmg",
       "icon": "build/icon.png",
       "category": "public.app-category.developer-tools",
       "identity": null,
-      "x64ArchFiles": "**/node_modules/**"
+      "x64ArchFiles": "**/node_modules/**",
+      "extraResources": [
+        {
+          "from": "vendor/bun/darwin-arm64/",
+          "to": "bun-bin/arm64/"
+        },
+        {
+          "from": "vendor/bun/darwin-x64/",
+          "to": "bun-bin/x64/"
+        }
+      ]
     },
     "linux": {
       "target": "AppImage",

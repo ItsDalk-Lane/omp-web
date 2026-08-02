@@ -103,8 +103,16 @@ function startServerProcess() {
   log(`Starting server on ${HOSTNAME}:${PORT}...`);
 
   // omp 的 pi-natives 依赖 Bun 专属 API，服务端必须在 bun 下运行。
-  // 打包产物需把 bun 二进制一起打进 app 包，并通过 PI_WEB_BUN_BIN 指向它；
-  // 开发期从 PATH 解析。
+  // 打包产物把对应架构的 bun 二进制放进了 Resources/bun-bin/<arch>/，
+  // 这里通过 PI_WEB_BUN_BIN 指向它；resolveBun() 会优先读这个变量。
+  // 开发期（未打包）该变量为空，回落到 PATH 中的 bun。
+  if (app.isPackaged) {
+    const bunExe = process.platform === "win32" ? "bun.exe" : "bun";
+    process.env.PI_WEB_BUN_BIN = path.join(
+      process.resourcesPath, "bun-bin", process.arch, bunExe,
+    );
+  }
+
   let bunPath;
   try {
     ({ path: bunPath } = resolveBun());
