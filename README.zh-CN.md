@@ -68,7 +68,7 @@ npm run dev
 - **精确引用文件行号**：在 File Viewer 里选中代码行，可用工具栏按钮或 `Ctrl/Cmd+I` 快捷键插入 `@file:start-end` 引用。
 - **Markdown 预览增强**：Mermaid 支持源码/预览切换与放大查看，本地 Markdown 图片链接可直接通过文件 API 渲染。
 - **随时掌握会话状态**：在顶部就能看到上下文占用、花费、压缩结果和系统提示，长会话不再像黑箱。
-- **少离开当前界面**：模型、登录/API key、模型测试和技能开关都能在网页里处理，配置 agent 时不用在多个工具之间来回切换。
+- **按会话切换模型**：直接从 Pi 提供的只读模型列表中选择，不必离开当前对话。
 - **持久跟踪任务**：会话现在会同步为可持久化的 Task/Run，并带有事件日志与 Artifact 目录，服务重启后仍可恢复状态。
 
 ## 注意事项
@@ -77,7 +77,8 @@ npm run dev
 - **任务运行时数据库**：持久化的 Task/Run/Artifact/Event 状态保存在 `PI_WEB_DATA_DIR` 指向的位置；未设置时默认使用 `<PI_CODING_AGENT_DIR 或 ~/.pi/agent>/pi-web/kernel.sqlite`。
 - **LAN API Token（可选）**：生产模式设置 `PI_WEB_LAN_API_TOKEN` 后，非 loopback 的 API 请求必须携带 `Authorization: Bearer <token>` 或 `x-pi-web-token`。浏览器页面不会添加这两个请求头，而 Vite 开发代理会通过 loopback 访问接口并绕过这项检查；因此它只能作为直接 API/反向代理控制，不能当作完整的局域网页面鉴权。
 - **会话文件**：路径形如 `~/.pi/agent/sessions/<编码后的工作目录>/<时间戳>_<uuid>.jsonl`。
-- **模型配置**：Models 面板读写 pi agent 目录下的 `models.json`，模型列表和默认模型由 pi 的配置解析得到。
+- **模型配置与认证**：Pi Web 仍读取模型列表和默认模型，但不再编辑 `models.json` 或管理 provider 凭据；这些操作迁移期间请使用 Pi CLI。
+- **oh-my-pi 迁移基线**：第一阶段已移除内置 MCP/subagents、Plugins/Skills 管理、Pi Extension 运行层及 Web 端 Models/Auth 管理；设置菜单目前仅保留 Advanced/Workspace。
 - **文件访问**：文件浏览和预览面向当前选择的项目目录，以及会话中已出现过的工作目录。
 - **Git worktree**：什么时候显示切换器、新建目录在哪里、删除会影响什么，见 [Pi Web 里的 Worktree](./docs/worktrees.zh-CN.md)。
 - **Fork 与会话内分支不同**：Fork 会创建新的 `.jsonl` 文件；“Edit from here” 是同一会话文件里的分支。
@@ -157,15 +158,13 @@ server/
   index.ts           # 独立服务入口
   app.ts             # 组合接口与生产静态页面
   api-router.ts      # 自动发现 server/api/**/route.ts
-  api/               # 智能体、任务、配置、文件、认证与维护接口
+  api/               # 智能体、任务、设置、文件与维护接口
 components/
   AppShell.tsx        # 主布局、URL 状态、顶部面板、文件标签
   SessionSidebar.tsx  # 项目选择、会话树、Explorer
   ChatWindow.tsx      # 消息区、SSE、拖拽图片、minimap
   ChatInput.tsx       # 输入栏、模型/工具/thinking/compact/slash controls
   MessageView.tsx     # 消息、thinking、tool call/result 渲染
-  ModelsConfig.tsx    # 模型和认证配置面板
-  SkillsConfig.tsx    # 技能管理面板
   FileExplorer.tsx    # 文件树
   FileViewer.tsx      # 源码、diff、图片、音频、PDF、DOCX 预览
 lib/

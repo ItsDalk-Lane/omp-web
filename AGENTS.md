@@ -54,7 +54,9 @@ Browser                 Hono API Server             AgentSession (in-process)
   │◀── data: {...} ─────────│                               │
 ```
 
-Development uses Vite on `5173` and proxies `/api` to Hono on `30141`. Production, the CLI, and Electron use one Hono service for both `server/api/**` and `web/dist`. Pi is currently the only registered runtime; the generic kernel is an extension boundary, not proof that other runtimes are supported.
+Development uses Vite on `5173` and proxies `/api` to Hono on `30141`. Production, the CLI, and Electron use one Hono service for both `server/api/**` and `web/dist`. Pi is currently the only registered runtime; the generic kernel is an adaptation boundary, not proof that other runtimes are supported.
+
+oh-my-pi migration phase 1 removed bundled MCP/subagents, plugin and skill management, the Pi extension runtime, and web model/auth management.
 
 ## Phase 2 Kernel Baseline (General Agent Kernel)
 
@@ -114,13 +116,12 @@ Development uses Vite on `5173` and proxies `/api` to Hono on `30141`. Productio
 web/                  Vite entrypoint and global styles
 server/               Hono service, route discovery, and server/api/** route modules
 components/           React workbench and feature panels
-hooks/                session, configuration, extension UI, and browser-state hooks
+hooks/                session, configuration, and browser-state hooks
 lib/kernel/           runtime-neutral domain and protocol
 lib/adapters/pi/      Pi session/event/message/runtime boundary
 lib/application/      task/run/artifact/event/capability services and ports
 lib/persistence/      SQLite database, migrations, and repositories
-lib/rpc/              live session registry, commands, operations, and extension UI
-lib/bundled/          bundled MCP and subagent extension specifications
+lib/rpc/              live session registry, commands, and operations
 electron/             desktop main process, preload, and launch helpers
 scripts/              development, audit, smoke, and release helpers
 patches/              package patches applied after install
@@ -135,15 +136,15 @@ patches/              package patches applied after install
 ### Browser JSON requests
 - Ordinary JSON endpoints should go through `requestJson()` in `lib/api-client.ts` so serialization, HTTP errors, `{ error }` responses, and empty bodies have one behavior.
 - `ApiRequestError` preserves the HTTP status and parsed response body for flows such as dirty-worktree confirmation.
-- Keep streaming and non-JSON transports specialized: OAuth `EventSource`, SSE, uploads, and downloads should not be forced through this helper.
+- Keep streaming and non-JSON transports specialized: SSE, uploads, and downloads should not be forced through this helper.
 
 ### Frontend session hook boundaries
 - `useAgentSession` owns session/message state, SSE connection, reconciliation polling, monotonic prompt run ids, and late-event guards.
-- Model/tool/thinking state, extension UI state, and timed notices live in their dedicated hooks; keep them independent from the SSE state machine.
+- Model/tool/thinking state and timed notices live in their dedicated hooks; keep them independent from the SSE state machine.
 - Refactors must preserve the existing reconnect protections unless the event transport itself gains durable replay.
 
 ### Frontend panel boundaries
-- `ModelsConfig`, `ChatInput`, and `SessionSidebar` keep cross-panel orchestration; self-contained form, popover, auth, attachment, and worktree interaction state lives in their named subdirectories.
+- `ChatInput` and `SessionSidebar` keep cross-panel orchestration; self-contained popover, attachment, and worktree interaction state lives in their named subdirectories.
 - Worktree loading remains in `SessionSidebar` because project grouping depends on the loaded project root; create/remove/confirmation UI belongs to `session-sidebar/WorktreeSwitcher`.
 - Moving panels must preserve focus, outside-click, keyboard, and dirty-worktree confirmation behavior.
 
@@ -158,7 +159,7 @@ patches/              package patches applied after install
 - `globalThis` keeps one process-wide registry shared by all route modules; a plain module-level Map can split across separately loaded module instances
 - Idle timeout: 10 minutes. Concurrent `startRpcSession()` calls share a single start Promise (`globalThis.__piStartLocks`)
 - `lib/rpc/session-registry.ts` owns the global registry, start locks, and running-session broadcasts.
-- `lib/rpc/extension-ui-bridge.ts` owns extension UI requests and decorations; `lib/rpc/standard-command-handlers.ts` owns ordinary query/config commands.
+- `lib/rpc/standard-command-handlers.ts` owns ordinary query/config commands.
 - Pi SDK startup / event / compatibility details remain routed through `lib/adapters/pi/*`; `rpc-manager` is the compatibility facade and complex runtime lifecycle coordinator.
 
 ### Fork must destroy the wrapper immediately
@@ -177,7 +178,7 @@ patches/              package patches applied after install
 Pi stores toolCall blocks as `{type:"toolCall", id, name, arguments}` but `ToolCallContent` uses `{toolCallId, toolName, input}`. `PiMessageAdapter` handles this and `lib/normalize.ts` re-exports the same normalization for existing call sites.
 
 ### New session tool preset
-Tool names are passed at session creation (`POST /api/agent/new` → `toolNames[]`). For existing sessions, the active preset is inferred on mount via `get_tools` → `getPresetFromTools()`. When tools are fully disabled (`toolNames = []`), `rpc-manager.ts` passes an empty tool allow-list and forces `agent.state.systemPrompt = ""` after startup/reload/resource discovery.
+Tool names are passed at session creation (`POST /api/agent/new` → `toolNames[]`). For existing sessions, the active preset is inferred on mount via `get_tools` → `getPresetFromTools()`. When tools are fully disabled (`toolNames = []`), `rpc-manager.ts` passes an empty tool allow-list and forces `agent.state.systemPrompt = ""` after startup and reload.
 
 ### Model defaults for new sessions
 `GET /api/models` returns `defaultModel` read from `~/.pi/agent/settings.json`. `ChatWindow` pre-selects this on mount for new sessions.
@@ -209,25 +210,15 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 - `/api/files` is intentionally not a general filesystem browser. Allowed roots come from session cwds, their resolved project roots, `~/pi-cwd-*`, and roots explicitly added with `allowFileRoot()`.
 - `/api/cwd/validate`, `/api/default-cwd`, and `/api/worktrees` call `allowFileRoot()` when they make a new location browsable.
 
-### Plugins and skills
-- `/api/plugins` uses pi's `SettingsManager` + `DefaultPackageManager` for global/project package install, remove, update, enable, and disable. Disabling writes empty `extensions/skills/prompts/themes` arrays for that package entry.
-- `/api/skills` uses `DefaultResourceLoader` so settings paths, package skills, and project `.agents/skills` are listed the same way the runtime sees them.
-- Skill toggling edits only the `disable-model-invocation` frontmatter key on the target `SKILL.md`; keep that surgical so user formatting survives.
-- `/api/skills/install` shells through `npx skills add ... --agent pi`; project installs run with the selected cwd.
+### Extensions, skills, and prompts
+- Web sessions pass `noExtensions: true` to the SDK resource loader. User-installed Pi extensions, their tools/slash commands/UI, and lifecycle hooks do not run in Pi Web.
+- SDK skill and prompt-template loading remains enabled. `get_commands` reads those resources directly from the live session.
+- Plugin and skill installation/toggling are no longer web features; manage those resources outside Pi Web during the migration.
 
-### Built-in MCP (bundled pi-mcp-adapter)
-- `pi-mcp-adapter` is a regular npm dependency but is not imported as application code. Instead `lib/mcp-extension.ts` resolves the package *directory* at runtime and `startRpcSession()` passes it via `resourceLoaderOptions.additionalExtensionPaths` — the exact same SDK loading path as `pi install npm:pi-mcp-adapter`. Every session automatically gets the ~200-token `mcp` proxy tool.
-- Dedup: if the user already has the adapter installed as a pi package (SettingsManager global/project packages), injection is skipped so the extension never loads twice.
-- Status: the adapter publishes `MCP_STATUS_EVENT` (`pi-mcp-adapter/status/v1`) snapshots on the resource-loader event bus. `rpc-manager` subscribes, caches the latest snapshot on the wrapper (also emitted as an `mcp_status` SSE event and included in `get_state`), and `/api/mcp/status?sessionId=` serves it to the UI. The first snapshot right after init can be empty; server entries appear once metadata bootstrap finishes.
-- Config: `lib/mcp-config.ts` mirrors the adapter's 6-layer file precedence (`~/.config/mcp/mcp.json` → `~/.agents/mcp.json` → `~/.agents/mcp/mcp.json` → `<agentDir>/mcp.json` → `<cwd>/.mcp.json` → `<cwd>/.pi/mcp.json`). Enable/disable only writes the `disabled` key in `.pi/mcp.json` (same as `/mcp disable|enable`). Add/edit/remove only touch the two pi-web-managed targets: project `.mcp.json` and global `~/.config/mcp/mcp.json`; servers defined elsewhere are toggle-only in the UI. Files that would end up as `{"mcpServers": {}}` are deleted instead.
-- Secrets (env/header values, bearerToken, oauth.clientSecret) are masked as `***` in GET responses; on save, unchanged `***` values are restored from the previous entry server-side.
-- The bundled adapter patch removes `/mcp` and `/mcp-auth`. A live web session now performs reconnect, OAuth start, and logout through the adapter control channel exposed by `/api/mcp/action`.
-
-### Auth and model config
-- `ModelsConfig` combines models from `~/.pi/agent/models.json` with provider auth status from pi's `AuthStorage`/`ModelRegistry`.
-- OAuth/device-code/manual-code flows are streamed by `GET /api/auth/login/[provider]`; manual code responses POST back with a short-lived token stored in `globalThis.__piLoginCallbacks`.
-- API-key routes store and remove keys through `AuthStorage`. Status endpoints must never return the raw key.
-- The model test route is `server/api/models-config/test/route.ts`; `server/api/models/test/` is not a real route.
+### Model discovery and auth
+- `GET /api/models` is read-only and returns the models plus `defaultModel` resolved from Pi configuration.
+- `ModelSelector` and `set_model` still switch the model inside a live session.
+- Provider login, API-key storage, model testing, and `models.json` editing are no longer exposed in the web UI. Use the Pi CLI during the migration.
 
 ### Completion sound
 - `hooks/useAudio.ts` stores the toggle in `localStorage` as `pi-sound-enabled` and reuses one `AudioContext`.
