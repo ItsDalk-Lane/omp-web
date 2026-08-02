@@ -1,6 +1,5 @@
 import type { AgentSessionLike, ToolInfo } from "../../pi-types";
 import { applyThinkingLevelPatch } from "./compatibility/patches.ts";
-import { withExtensionTools } from "./pi-extension-adapter.ts";
 
 export interface PiRuntimeState {
   sessionId: string;
@@ -58,7 +57,7 @@ export class PiRuntimeAdapter {
   }
 
   setTools(toolNames: string[]): void {
-    this.session.setActiveToolsByName(withExtensionTools(this.session, toolNames));
+    this.session.setActiveToolsByName(toolNames);
   }
 
   getTools(): Array<ToolInfo & { active: boolean }> {

@@ -36,6 +36,9 @@ export async function createPiSession(input: CreatePiSessionInput): Promise<PiSe
   const services = await createAgentSessionServices({
     cwd: input.cwd,
     agentDir,
+    resourceLoaderOptions: {
+      noExtensions: true,
+    },
     resourceLoaderReloadOptions: projectTrustReloadOptions(input.cwd, agentDir),
   });
   const toolsOption = resolveToolOption(input.toolNames);

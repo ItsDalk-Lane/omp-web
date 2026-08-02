@@ -1,11 +1,11 @@
 import type { RunId, TaskId } from "../domain";
 import type { RuntimeKind } from "../domain/runtime-context";
-import type { AgentMessage, ExtensionUiRequest } from "./interactions";
+import type { AgentMessage } from "./interactions";
 
 export const KERNEL_EVENT_SCHEMA_VERSION = 1 as const;
 export type KernelEventDurability = "durable" | "transient";
 
-export type KernelEventSourceKind = "runtime" | "system" | "extension" | "transport";
+export type KernelEventSourceKind = "runtime" | "system" | "transport";
 
 export interface KernelEventSource {
   kind: KernelEventSourceKind;
@@ -46,8 +46,6 @@ export type RetryStartedEvent = KernelEventEnvelope<"retry.started", { attempt?:
 export type RetryCompletedEvent = KernelEventEnvelope<"retry.completed", Record<string, never>>;
 export type CompactionStartedEvent = KernelEventEnvelope<"compaction.started", Record<string, never>>;
 export type CompactionCompletedEvent = KernelEventEnvelope<"compaction.completed", { aborted?: boolean; reason?: string; result?: Record<string, unknown> | null; errorMessage?: string }>;
-export type ExtensionUiRequestedEvent = KernelEventEnvelope<"extension.ui.requested", { request: ExtensionUiRequest }>;
-export type ExtensionFailedEvent = KernelEventEnvelope<"extension.failed", { extensionPath?: string; event?: string; errorMessage: string }>;
 export type NativeDiagnosticEvent = KernelEventEnvelope<"native.diagnostic", { nativeType: string; message: string }>;
 export type ArtifactRegisteredEvent = KernelEventEnvelope<"artifact.registered", { artifactId: string; artifactType: string }>;
 export type ArtifactUpdatedEvent = KernelEventEnvelope<"artifact.updated", { artifactId: string; changedFields: string[] }>;
@@ -75,8 +73,6 @@ export type KernelEvent =
   | RetryCompletedEvent
   | CompactionStartedEvent
   | CompactionCompletedEvent
-  | ExtensionUiRequestedEvent
-  | ExtensionFailedEvent
   | NativeDiagnosticEvent
   | ArtifactRegisteredEvent
   | ArtifactUpdatedEvent

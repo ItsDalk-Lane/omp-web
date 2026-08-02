@@ -22,9 +22,6 @@ export async function POST(
       ? { session: existing }
       : await startRpcSession(id, filePath, cwd);
 
-    // globalThis keeps wrappers alive across dev hot reloads; older instances
-    // may predate waitUntilReady(), but those have already completed startup.
-    await session.waitUntilReady?.();
     const result = await generateSessionTitle(session.inner as unknown as AgentSession);
 
     if (!session.isAlive()) {

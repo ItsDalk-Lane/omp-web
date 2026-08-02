@@ -1,7 +1,7 @@
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
 import { existsSync, writeFileSync } from "fs";
 import { cacheSessionPath, invalidateSessionListCache } from "./session-reader";
-import type { AgentSessionLike, ExtensionUiContextLike } from "./pi-types";
+import type { AgentSessionLike } from "./pi-types";
 import {
   PiRuntimeAdapter,
   applyEmptySystemPromptPatch,
@@ -9,7 +9,6 @@ import {
   createPiSession,
   parseAgentImages,
   toKernelEventFromPiEvent,
-  withExtensionTools,
 } from "./adapters/pi";
 import {
   createKernelEvent,
@@ -20,10 +19,6 @@ import {
 } from "./kernel";
 import { getKernelServices } from "./application/services";
 import { OperationLifecycleTracker } from "./rpc/operation-lifecycle";
-import {
-  ExtensionUiBridge,
-  type ExtensionCommandContextActionsLike,
-} from "./rpc/extension-ui-bridge";
 import {
   getRegisteredSession,
   getRunningSessionIds,
@@ -47,10 +42,6 @@ import {
 
 type EventListener = (event: KernelEvent, sequence?: number) => void;
 
-type ExtensionBindingOptions = {
-  forceEmptySystemPrompt?: boolean;
-};
-
 // ============================================================================
 // AgentSessionWrapper
 // Wraps AgentSession with the same interface the rest of the app expects
@@ -59,9 +50,6 @@ type ExtensionBindingOptions = {
 export class AgentSessionWrapper {
   private listeners: EventListener[] = [];
   private promptRunning = false;
-  private extensionsBound = false;
-  private extensionBindingPromise: Promise<void> | null = null;
-  private extensionBindingError: unknown = null;
   private forceEmptySystemPrompt = false;
   private unsubscribe: (() => void) | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -69,21 +57,12 @@ export class AgentSessionWrapper {
   private _alive = true;
   private readonly runtime: PiRuntimeAdapter;
   private readonly operationLifecycle = new OperationLifecycleTracker();
-  private readonly extensionUi: ExtensionUiBridge;
 
   constructor(
     public readonly inner: AgentSessionLike,
     private readonly runtimeContext: RuntimeContext,
   ) {
     this.runtime = new PiRuntimeAdapter(inner);
-    this.extensionUi = new ExtensionUiBridge({
-      inner,
-      runtimeContext,
-      getOperationId: () => this.getCurrentOperationId(),
-      emit: (event) => this.emit(event),
-      applyForcedEmptySystemPrompt: () => this.applyForcedEmptySystemPrompt(),
-      prepareReload: () => this.syncProjectTrust(),
-    });
   }
 
   get sessionId(): string {
@@ -133,81 +112,6 @@ export class AgentSessionWrapper {
   setForceEmptySystemPrompt(force: boolean): void {
     this.forceEmptySystemPrompt = force;
     this.applyForcedEmptySystemPrompt();
-  }
-
-  beginExtensionBinding(options: ExtensionBindingOptions = {}): void {
-    void this.ensureExtensionsBound(options).catch((err) => {
-      console.error("[pi-web] failed to dispatch session_start to extensions:", err instanceof Error ? err.message : err);
-    });
-  }
-
-  async waitUntilReady(): Promise<void> {
-    await this.waitForExtensionsBound();
-  }
-
-  private ensureExtensionsBound(options: ExtensionBindingOptions = {}): Promise<void> {
-    if (options.forceEmptySystemPrompt) this.forceEmptySystemPrompt = true;
-    if (this.extensionsBound) {
-      this.applyForcedEmptySystemPrompt();
-      return Promise.resolve();
-    }
-    if (this.extensionBindingPromise) return this.extensionBindingPromise;
-
-    this.extensionBindingError = null;
-    this.extensionBindingPromise = (async () => {
-      if (!this._alive) return;
-      const uiContext = this.extensionUi.createContext();
-      if (typeof this.inner.bindExtensions === "function") {
-        const bindExtensions = this.inner.bindExtensions as (bindings: {
-          uiContext?: ExtensionUiContextLike;
-          mode?: "rpc";
-          commandContextActions?: ExtensionCommandContextActionsLike;
-          shutdownHandler?: () => void;
-          onError?: (error: { extensionPath: string; event: string; error: string }) => void;
-        }) => Promise<void>;
-        await bindExtensions.call(this.inner, {
-          uiContext,
-          mode: "rpc",
-          commandContextActions: this.extensionUi.createCommandContextActions(),
-          shutdownHandler: () => this.extensionUi.emitNotification(
-            "Extension requested shutdown, but shutdown is not supported in Pi Web.",
-            "warning",
-          ),
-          onError: (error) => this.extensionUi.emitError({
-            extensionPath: error.extensionPath,
-            event: error.event,
-            errorMessage: error.error,
-          }),
-        });
-      } else {
-        this.inner.extensionRunner.setUIContext?.(uiContext, "rpc");
-      }
-      this.extensionsBound = true;
-      this.applyForcedEmptySystemPrompt();
-      console.log(`[pi-web] session_start dispatched to extensions for session ${this.inner.sessionId}`);
-    })().catch((err) => {
-      this.extensionBindingError = err;
-      throw err;
-    });
-
-    return this.extensionBindingPromise;
-  }
-
-  private async waitForExtensionsBound(): Promise<void> {
-    try {
-      if (this.extensionBindingPromise) await this.extensionBindingPromise;
-    } catch (err) {
-      throw err instanceof Error ? err : new Error(String(err));
-    }
-    if (this.extensionBindingError) {
-      throw this.extensionBindingError instanceof Error
-        ? this.extensionBindingError
-        : new Error(String(this.extensionBindingError));
-    }
-  }
-
-  private shouldWaitForExtensions(type: string): boolean {
-    return type === "prompt" || type === "steer" || type === "follow_up" || type === "get_commands";
   }
 
   private async withFinalRunningNotification<T>(operation: () => Promise<T>): Promise<T> {
@@ -275,7 +179,6 @@ export class AgentSessionWrapper {
 
   onEvent(listener: EventListener): () => void {
     this.listeners.push(listener);
-    this.extensionUi.replayPendingRequests(listener);
     return () => {
       const i = this.listeners.indexOf(listener);
       if (i !== -1) this.listeners.splice(i, 1);
@@ -289,13 +192,10 @@ export class AgentSessionWrapper {
   async send(command: RuntimeCommand): Promise<unknown> {
     this.resetIdleTimer();
     const type = command.type;
-    if (this.shouldWaitForExtensions(type)) await this.waitForExtensionsBound();
     const standardResult = await dispatchStandardCommand(command, {
       inner: this.inner,
       runtime: this.runtime,
-      extensionUi: this.extensionUi,
       isPromptRunning: () => this.promptRunning,
-      waitForExtensionsBound: () => this.waitForExtensionsBound(),
       setForceEmptySystemPrompt: (force) => this.setForceEmptySystemPrompt(force),
       applyForcedEmptySystemPrompt: () => this.applyForcedEmptySystemPrompt(),
       syncProjectTrust: () => this.syncProjectTrust(),
@@ -569,7 +469,6 @@ export class AgentSessionWrapper {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.inner.isBashRunning) this.inner.abortBash();
     this.unsubscribe?.();
-    this.extensionUi.dispose();
     this.onDestroyCallback?.();
     notifyRunningChange();
   }
@@ -637,7 +536,7 @@ export async function startRpcSession(
     });
 
     if (toolNames && toolNames.length > 0) {
-      runtime.session.setActiveToolsByName(withExtensionTools(runtime.session, toolNames));
+      runtime.session.setActiveToolsByName(toolNames);
     }
 
     const realSessionId = runtime.realSessionId;
@@ -660,7 +559,6 @@ export async function startRpcSession(
       registry.delete(realSessionId);
     });
     registry.set(realSessionId, wrapper);
-    wrapper.beginExtensionBinding({ forceEmptySystemPrompt: runtime.forceEmptySystemPrompt });
 
     return { session: wrapper, realSessionId, runtimeContext };
   })().finally(() => {

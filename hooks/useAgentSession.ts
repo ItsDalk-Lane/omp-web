@@ -3,8 +3,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo, useReducer } from "react";
 import type {
   AgentMessage,
-  ExtensionStatusItem,
-  ExtensionWidgetItem,
   SessionInfo,
   SessionTreeNode,
 } from "@/lib/types";
@@ -19,7 +17,6 @@ import {
   type KernelEvent,
 } from "@/lib/kernel";
 import { useAgentConfiguration } from "./useAgentConfiguration";
-import { useExtensionUi } from "./useExtensionUi";
 import { useNoticeQueue } from "./useNoticeQueue";
 
 export type { ThinkingLevelOption } from "./useAgentConfiguration";
@@ -80,8 +77,6 @@ type AgentStateResponse = {
   isPromptRunning?: boolean;
   isBashRunning?: boolean;
   isCompacting?: boolean;
-  extensionStatuses?: ExtensionStatusItem[];
-  extensionWidgets?: ExtensionWidgetItem[];
   queuedMessages?: { steering?: string[]; followUp?: string[] } | null;
 };
 
@@ -109,7 +104,7 @@ export interface CompactResultInfo {
 export interface SlashCommandInfo {
   name: string;
   description?: string;
-  source: "extension" | "prompt" | "skill";
+  source: "prompt" | "skill";
   sourceInfo?: {
     path: string;
     source: string;
@@ -291,20 +286,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const { notices, addNotice } = useNoticeQueue();
   const {
-    extensionDialog,
-    extensionCustomUi,
-    extensionStatuses,
-    extensionWidgets,
-    syncExtensionUiSnapshot,
-    handleExtensionUiRequest,
-    respondToExtensionUi,
-    sendExtensionCustomInput,
-  } = useExtensionUi({
-    sessionIdRef,
-    chatInputRef: opts.chatInputRef,
-    addNotice,
-  });
-  const {
     modelNames,
     modelList,
     modelError,
@@ -415,10 +396,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           if (liveState.contextUsage !== undefined) setContextUsage(liveState.contextUsage ?? null);
           if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
           syncThinkingLevel(liveState.thinkingLevel);
-          syncExtensionUiSnapshot({
-            statuses: liveState.extensionStatuses,
-            widgets: liveState.extensionWidgets,
-          });
           if (liveState.queuedMessages !== undefined) setQueuedMessages(normalizeQueuedMessages(liveState.queuedMessages));
         } else if (!agentState.running) {
           setQueuedMessages({ steering: [], followUp: [] });
@@ -434,7 +411,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } finally {
       if (showLoading && !messagesLoaded) setLoading(false);
     }
-  }, [resetCurrentModelOverride, syncExtensionUiSnapshot, syncThinkingLevel]);
+  }, [resetCurrentModelOverride, syncThinkingLevel]);
 
   const loadContext = useCallback(async (sid: string, leafId: string | null) => {
     try {
@@ -701,16 +678,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (state) {
         if (state.contextUsage !== undefined) setContextUsage(state.contextUsage ?? null);
         if (state.systemPrompt !== undefined) setSystemPrompt(state.systemPrompt ?? null);
-        syncExtensionUiSnapshot({
-          statuses: state.extensionStatuses,
-          widgets: state.extensionWidgets,
-        });
       }
       await finishPromptWithoutStream(sid, runId);
     } catch {
       // Network still down — the next poll / visibility / online tick retries.
     }
-  }, [finishPromptWithoutStream, syncExtensionUiSnapshot]);
+  }, [finishPromptWithoutStream]);
 
   // Recovery net for missed SSE events: while the agent is running, verify
   // against the server periodically and whenever the tab returns to the
@@ -766,10 +739,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             .then((d: { state?: AgentStateResponse }) => {
               if (d.state?.contextUsage !== undefined) setContextUsage(d.state.contextUsage ?? null);
               if (d.state?.systemPrompt !== undefined) setSystemPrompt(d.state.systemPrompt ?? null);
-              syncExtensionUiSnapshot({
-                statuses: d.state?.extensionStatuses,
-                widgets: d.state?.extensionWidgets,
-              });
               // Aborted turns can leave messages queued in pi (delivered with the
               // next turn); dead wrapper (no state) means the queue is gone.
               setQueuedMessages(normalizeQueuedMessages(d.state?.queuedMessages));
@@ -781,12 +750,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       case "operation.failed":
         if (event.payload.operationKind !== "prompt") break;
         addNotice({ type: "error", message: event.payload.errorMessage ?? "Command failed" });
-        break;
-      case "extension.failed":
-        addNotice({
-          type: "error",
-          message: event.payload.errorMessage ?? "Extension command failed",
-        });
         break;
       case "message.started":
       case "message.updated": {
@@ -882,11 +845,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           if (sessionIdRef.current) loadSession(sessionIdRef.current);
         }
         break;
-      case "extension.ui.requested":
-        handleExtensionUiRequest(event.payload.request);
-        break;
     }
-  }, [addNotice, handleExtensionUiRequest, loadSession, onAgentEnd, syncExtensionUiSnapshot]);
+  }, [addNotice, loadSession, onAgentEnd]);
   handleAgentEventRef.current = handleAgentEvent;
 
   const handleSend = useCallback(async (message: string, images?: AttachedImage[]) => {
@@ -1321,10 +1281,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           if (agentState.state.contextUsage !== undefined) setContextUsage(agentState.state.contextUsage ?? null);
           if (agentState.state.systemPrompt !== undefined) setSystemPrompt(agentState.state.systemPrompt ?? null);
           syncThinkingLevel(agentState.state.thinkingLevel);
-          syncExtensionUiSnapshot({
-            statuses: agentState.state.extensionStatuses,
-            widgets: agentState.state.extensionWidgets,
-          });
           if (agentState.state.queuedMessages !== undefined) setQueuedMessages(normalizeQueuedMessages(agentState.state.queuedMessages));
         }
       });
@@ -1416,7 +1372,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     retryInfo, contextUsage, systemPrompt, forkingEntryId,
     isCompacting, compactError, compactResult, currentModel, displayModel, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
-    notices, extensionDialog, extensionCustomUi, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput,
+    notices,
     isAutoModelSelection: isNew && newSessionModel === null,
     agentPhase,
     isNew,

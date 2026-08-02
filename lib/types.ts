@@ -6,8 +6,6 @@ export type {
   AssistantMessage,
   BashExecutionMessage,
   CustomMessage,
-  ExtensionUiRequest,
-  ExtensionUiResponse,
   ImageContent,
   TextContent,
   ThinkingContent,
@@ -32,17 +30,6 @@ export interface SessionEntryBase {
   id: string;
   parentId: string | null;
   timestamp: string;
-}
-
-export interface ExtensionStatusItem {
-  key: string;
-  text: string;
-}
-
-export interface ExtensionWidgetItem {
-  key: string;
-  lines: string[];
-  placement: "aboveEditor" | "belowEditor";
 }
 
 export interface SessionMessageEntry extends SessionEntryBase {

@@ -1,6 +1,6 @@
 import type { RunId, TaskId } from "../domain";
 import { createKernelEvent } from "./event-factory";
-import type { AgentMessage, ExtensionUiRequest } from "./interactions";
+import type { AgentMessage } from "./interactions";
 import type { KernelEvent, LegacyFlatEvent } from "./events";
 import { KERNEL_EVENT_SCHEMA_VERSION } from "./events";
 
@@ -18,13 +18,6 @@ function isStringArray(value: unknown): value is string[] {
 
 function isAgentMessage(value: unknown): value is AgentMessage {
   return isRecord(value) && isString(value.role);
-}
-
-function isExtensionUiRequest(value: unknown): value is ExtensionUiRequest {
-  return isRecord(value)
-    && value.type === "extension_ui_request"
-    && isString(value.id)
-    && isString(value.method);
 }
 
 function isKnownEventType(value: string): value is KernelEvent["type"] {
@@ -50,8 +43,6 @@ function isKnownEventType(value: string): value is KernelEvent["type"] {
     "retry.completed",
     "compaction.started",
     "compaction.completed",
-    "extension.ui.requested",
-    "extension.failed",
     "native.diagnostic",
     "artifact.registered",
     "artifact.updated",
@@ -111,12 +102,6 @@ function isValidPayload(type: KernelEvent["type"], payload: unknown): boolean {
         && (payload.reason === undefined || isString(payload.reason))
         && (payload.result === undefined || payload.result === null || isRecord(payload.result))
         && (payload.errorMessage === undefined || isString(payload.errorMessage));
-    case "extension.ui.requested":
-      return isExtensionUiRequest(payload.request);
-    case "extension.failed":
-      return (payload.extensionPath === undefined || isString(payload.extensionPath))
-        && (payload.event === undefined || isString(payload.event))
-        && isString(payload.errorMessage);
     case "native.diagnostic":
       return isString(payload.nativeType) && isString(payload.message);
     case "artifact.registered":
@@ -196,15 +181,6 @@ export function decodeKernelEvent(input: unknown, options: DecodeKernelEventOpti
         result: isRecord(event.result) ? event.result : null,
         errorMessage: isString(event.errorMessage) ? event.errorMessage : undefined,
       }, source);
-    case "extension_ui_request":
-      if (!isExtensionUiRequest(event)) return null;
-      return createKernelEvent("extension.ui.requested", options.taskId, options.runId, { request: event }, { kind: "extension", adapter: "pi", nativeType: event.type });
-    case "extension_error":
-      return createKernelEvent("extension.failed", options.taskId, options.runId, {
-        extensionPath: isString(event.extensionPath) ? event.extensionPath : undefined,
-        event: isString(event.event) ? event.event : undefined,
-        errorMessage: isString(event.error) ? event.error : "Extension failed",
-      }, { kind: "extension", adapter: "pi", nativeType: event.type });
     default:
       return null;
   }
