@@ -266,15 +266,30 @@ export async function DELETE(
         try {
           const content = readFileSync(childPath, "utf8");
           const lines = content.split("\n");
-          const header = JSON.parse(lines[0]) as { type?: string; parentSession?: string };
+          // omp 17.2.4 在 session header 前加了一行 {"type":"title"}，找到真正
+          // 的 session 行再改写，避免错改 title 行或破坏文件结构。
+          let headerIndex = -1;
+          let header: { type?: string; parentSession?: string } | null = null;
+          for (let i = 0; i < lines.length; i++) {
+            const trimmed = lines[i].trimEnd();
+            if (!trimmed) continue;
+            try {
+              const parsed = JSON.parse(trimmed) as { type?: string; parentSession?: string };
+              if (parsed.type === "session") {
+                headerIndex = i;
+                header = parsed;
+                break;
+              }
+            } catch { /* keep scanning */ }
+          }
           if (
-            header.type === "session" &&
+            header &&
             header.parentSession &&
             sessionPathKey(header.parentSession) === targetPathKey
           ) {
             // Rewrite header with new parentSession
             header.parentSession = parentSessionPath;
-            lines[0] = JSON.stringify(header);
+            lines[headerIndex] = JSON.stringify(header);
             writeFileSync(childPath, lines.join("\n"));
           }
         } catch { /* skip malformed */ }

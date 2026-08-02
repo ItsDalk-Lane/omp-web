@@ -1,6 +1,9 @@
 import { ApiResponse } from "@/server/http";
 import { resolveSessionPath } from "@/lib/session-reader";
 import { exportFromFile } from "@oh-my-pi/pi-coding-agent/export/html";
+import { mkdtempSync, readFileSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 
 export const runtime = "nodejs";
 
@@ -29,21 +32,26 @@ export async function GET(
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    // omp 的 exportFromFile 直接返回 HTML 字符串（pi 0.82.1 需要先 shell 出 CLI
-    // 或动态 import dist/core/export-html）。omp 模板已压缩，pi 时代针对
-    // sortChildren/mapNodes/markActive 的字符串补丁不再适用——这些标识符在压缩后
-    // 已被重命名，强行 patch 会失败。omp 自身的导出渲染负责栈安全。
-    const html = await exportFromFile(filePath);
+    // omp 17.2.4 的 exportFromFile 总是写文件并返回输出路径（无选项时写到
+    // cwd 下的默认文件名），不再像 pi 0.82.1 那样直接返回 HTML 字符串。这里用
+    // 一个临时目录承接输出，读回 HTML 后立即清理。
     const sessionBase = filePath.split("/").pop()?.replace(/\.jsonl$/, "") ?? "session";
     const fileName = `pi-session-${sessionBase}.html`;
-
-    return new Response(html, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Disposition": getContentDisposition(fileName, inline),
-        "Cache-Control": "no-cache",
-      },
-    });
+    const tempDir = mkdtempSync(join(tmpdir(), "pi-web-export-"));
+    const tempOutput = join(tempDir, fileName);
+    try {
+      await exportFromFile(filePath, { outputPath: tempOutput });
+      const html = readFileSync(tempOutput, "utf8");
+      return new Response(html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Disposition": getContentDisposition(fileName, inline),
+          "Cache-Control": "no-cache",
+        },
+      });
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   } catch (error) {
     return ApiResponse.json({ error: String(error) }, { status: 500 });
   }

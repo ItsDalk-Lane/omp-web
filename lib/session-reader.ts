@@ -167,31 +167,25 @@ export function invalidateSessionPathCache(sessionId: string): void {
 export function readSessionHeader(filePath: string): SessionHeader | null {
   const fd = openSync(filePath, "r");
   try {
-    const chunks: Buffer[] = [];
-    const maxHeaderBytes = 64 * 1024;
-    let position = 0;
-    let foundNewline = false;
+    const maxBytes = 64 * 1024;
+    const buffer = Buffer.allocUnsafe(maxBytes);
+    const bytesRead = readSync(fd, buffer, 0, maxBytes, 0);
+    const data = buffer.subarray(0, bytesRead).toString("utf8");
 
-    while (position < maxHeaderBytes && !foundNewline) {
-      const buffer = Buffer.allocUnsafe(Math.min(4096, maxHeaderBytes - position));
-      const bytesRead = readSync(fd, buffer, 0, buffer.length, position);
-      if (bytesRead === 0) break;
-      const data = buffer.subarray(0, bytesRead);
-      const newlineIndex = data.indexOf(0x0a);
-      chunks.push(newlineIndex === -1 ? data : data.subarray(0, newlineIndex));
-      position += bytesRead;
-      foundNewline = newlineIndex !== -1;
+    // omp 17.2.4 在 .jsonl 最前面加了一行 {"type":"title",...}，真正的 session
+    // header 在第二行。扫描前若干行，返回第一个 type==="session" 的行；这样对
+    // pi（header 在第一行）和 omp（header 在第二行）都兼容。
+    for (const line of data.split("\n")) {
+      const trimmed = line.trimEnd();
+      if (!trimmed) continue;
+      try {
+        const parsed = JSON.parse(trimmed) as SessionHeader;
+        if (parsed.type === "session") return parsed;
+      } catch {
+        // 跳过无法解析的行，继续找 session header。
+      }
     }
-
-    if (!foundNewline && position >= maxHeaderBytes) return null;
-    const firstLine = Buffer.concat(chunks).toString("utf8").trimEnd();
-    if (!firstLine) return null;
-    try {
-      const header = JSON.parse(firstLine) as SessionHeader;
-      return header.type === "session" ? header : null;
-    } catch {
-      return null;
-    }
+    return null;
   } finally {
     closeSync(fd);
   }
