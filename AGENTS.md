@@ -6,13 +6,24 @@
 npm run dev   # UI port 5173; API port 30141
 ```
 
-Requires Node.js `>=22.19.0`.
+Requires **bun ≥1.2** for the API server (the oh-my-pi runtime's `@oh-my-pi/pi-natives` uses Bun-only APIs) and **Node.js `>=22.19.0`** for the Vite dev server, typecheck, and lint. `bin/runtime.js` discovers bun via `PI_WEB_BUN_BIN` or PATH.
 
-Typecheck: `npm run typecheck`
-Lint: `npm run lint`
+Typecheck: `npm run typecheck` (Node + tsc)
+Lint: `npm run lint` (Node + eslint)
+Tests: `npm run test` (bun — omp loads only under bun)
 Full gate: `npm run check`
 
-Next.js is no longer part of the repository; do not run `next build`. `npm run build` writes the Vite production bundle to `web/dist` and should only be used when the task needs production, desktop, or release proof.
+`npm run build` writes the Vite production bundle to `web/dist` and should only be used when the task needs production, desktop, or release proof.
+
+## Runtime: oh-my-pi (omp) core
+
+pi-web runs on **@oh-my-pi/pi-coding-agent@17.2.4** (a Bun-first fork of pi-mono), not the upstream `@earendil-works/pi-*` SDK.
+
+- **Why bun is mandatory**: omp's `@oh-my-pi/pi-natives` (Rust addon loader) and `@oh-my-pi/pi-utils` use Bun-only globals (`import.meta.dir`, top-level `Bun.env`). Node cannot load `createAgentSession` under any flag; bun loads it natively.
+- **Why persistence uses `bun:sqlite`**: bun has no `node:sqlite` built-in. `lib/persistence/sqlite-driver.ts` is the single seam that re-exports bun:sqlite; flip it back to `node:sqlite` if the runtime ever returns to Node.
+- **Config dir**: `~/.omp/agent` (omp default). `PI_CODING_AGENT_DIR` is still honored by omp as an override. Old `~/.pi/agent` sessions are NOT migrated — fresh start by decision.
+- **Built-in features disabled in web sessions**: `createAgentSession` is called with `enableMCP: false`, `disableExtensionDiscovery: true`, `spawns: ""` (no MCP manager, no auto-discovered extensions, no subagent task tool).
+- **Test runner**: `bun test`. `lib/http-dispatcher.test.mjs` is skipped under bun (undici proxy agent doesn't drive bun's native fetch; bun proxy config goes through `BUN_HTTP_PROXY` / bunfig.toml).
 
 ## Releasing the Desktop App
 
@@ -41,7 +52,7 @@ Next.js is no longer part of the repository; do not run `next build`. `npm run b
 ```
 Browser                 Hono API Server             AgentSession (in-process)
   │                        │                               │
-  ├─ GET /api/sessions ────▶ reads ~/.pi/agent/sessions/   │
+  ├─ GET /api/sessions ────▶ reads ~/.omp/agent/sessions/  │
   ├─ GET /api/sessions/[id] reads .jsonl file directly     │
   ├─ GET /api/agent/running/events ───▶ running id SSE     │
   │                        │                               │
@@ -91,7 +102,7 @@ oh-my-pi migration phase 1 removed bundled MCP/subagents, plugin and skill manag
 
 - Persistent local runtime state now lives in SQLite under:
   - `PI_WEB_DATA_DIR`, or
-  - `<PI_CODING_AGENT_DIR or ~/.pi/agent>/pi-web/kernel.sqlite`
+  - `<PI_CODING_AGENT_DIR or ~/.omp/agent>/pi-web/kernel.sqlite`
 - Keep the layering strict:
   - `lib/kernel/**`: pure domain/protocol types only
   - `lib/application/**`: ports + services using kernel types
@@ -163,16 +174,16 @@ patches/              package patches applied after install
 - Pi SDK startup / event / compatibility details remain routed through `lib/adapters/pi/*`; `rpc-manager` is the compatibility facade and complex runtime lifecycle coordinator.
 
 ### Fork must destroy the wrapper immediately
-`AgentSession.fork()` **mutates the wrapper's inner state in-place** — after fork, `inner.sessionId` is the *new* session's id. If the wrapper stays alive in the registry under the old id, the next request gets the already-forked state and subsequent forks produce a corrupt `parentSession` chain.
+omp's `AgentSession.branch(entryId)` creates a new `.jsonl` file at the fork point and **switches the current session onto it in-place** — after `branch()`, `inner.sessionManager.getSessionId()`/`getSessionFile()` point at the *new* file. If the wrapper stays alive in the registry under the old id, the next request gets the already-branched state.
 
-**Fix**: `send("fork")` captures `newSessionId`, then calls `this.destroy()` before returning. The next request for the original session reloads a clean AgentSession from the original file.
+**Fix**: `send("fork")` awaits `inner.branch(entryId)`, reads the new session id from `inner.sessionManager.getSessionId()`, then calls `this.destroy()` before returning. The next request for the original session reloads a clean AgentSession from the original file. (omp's `fork()` method forks the *entire* current session; pi-web's Fork button wants to branch at a specific user message, so it uses `branch(entryId)` instead.)
 
 ### Two kinds of branching — don't confuse them
 - **Fork** (Fork button on user message): creates a new independent `.jsonl` file. Shown as a child in the sidebar tree via `parentSession` header field.
 - **In-session branch** (Continue button / BranchNavigator): calls `navigate_tree` within the same file. Multiple entries share the same `parentId`. Switching between them calls `/api/sessions/[id]/context?leafId=`.
 
 ### Session files can be fully rewritten
-`parentSession` in the header is **display metadata only** — has zero effect on chat content. Safe to `writeFileSync` the entire file (pi does this itself during migrations). Used when cascade-reparenting children on delete.
+`parentSession` in the header is **display metadata only** — has zero effect on chat content. Safe to `writeFileSync` the entire file (omp does this itself during migrations and atomic rewrites). Used when cascade-reparenting children on delete.
 
 ### ToolCall field normalization
 Pi stores toolCall blocks as `{type:"toolCall", id, name, arguments}` but `ToolCallContent` uses `{toolCallId, toolName, input}`. `PiMessageAdapter` handles this and `lib/normalize.ts` re-exports the same normalization for existing call sites.
@@ -181,7 +192,7 @@ Pi stores toolCall blocks as `{type:"toolCall", id, name, arguments}` but `ToolC
 Tool names are passed at session creation (`POST /api/agent/new` → `toolNames[]`). For existing sessions, the active preset is inferred on mount via `get_tools` → `getPresetFromTools()`. When tools are fully disabled (`toolNames = []`), `rpc-manager.ts` passes an empty tool allow-list and forces `agent.state.systemPrompt = ""` after startup and reload.
 
 ### Model defaults for new sessions
-`GET /api/models` returns `defaultModel` read from `~/.pi/agent/settings.json`. `ChatWindow` pre-selects this on mount for new sessions.
+`GET /api/models` returns the models plus `defaultModel` resolved from omp config (`~/.omp/agent/models.yml` via `ModelRegistry`, default role via `Settings.loadReadOnly()`). `ChatWindow` pre-selects this on mount for new sessions. Thinking levels are per-session (`session.getAvailableThinkingLevels()`); the list endpoint returns an empty thinking-levels map.
 
 ### SSE reconnect on page refresh mid-stream
 On `ChatWindow` mount, `GET /api/agent/[id]` is called. If `state.isStreaming === true`, SSE is reconnected automatically. `thinkingLevel` and `isCompacting` are also synced from this response.
@@ -225,11 +236,11 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 - Browser autoplay policy means sound must be unlocked from a user gesture; `ChatInput` calls the unlock hook from interactive controls, and `ChatWindow` plays the tone from `onAgentEnd`.
 
 ### Exported session HTML
-- `/api/sessions/[id]/export` delegates to pi's export helper, then patches recursive tree helpers in the generated HTML to iterative versions so very deep linear sessions do not overflow the browser call stack.
+- `/api/sessions/[id]/export` calls omp's `exportFromFile` (from `@oh-my-pi/pi-coding-agent/export/html`), which returns the self-contained HTML string directly. The old pi-era `patchExportHtml` (rewriting recursive `sortChildren`/`mapNodes`/`markActive` to iterative) was removed — omp's template is minified and the identifiers no longer exist; stack-safety is now omp's responsibility.
 
 ## Pi Session File Format
 
-Location: `~/.pi/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`
+Location: `~/.omp/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`
 
 ```jsonl
 {"type":"session","version":3,"id":"<uuid>","timestamp":"...","cwd":"/path","parentSession":"/abs/path/to/parent.jsonl"}

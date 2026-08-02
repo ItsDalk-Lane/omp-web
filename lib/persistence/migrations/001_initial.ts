@@ -1,9 +1,9 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "../sqlite-driver";
 
 export const migration001Initial = {
   version: 1,
   description: "Initial kernel runtime schema",
-  apply(db: DatabaseSync): void {
+  apply(db: SqliteDatabase): void {
     db.exec(`
       CREATE TABLE IF NOT EXISTS tasks (
         id TEXT PRIMARY KEY,

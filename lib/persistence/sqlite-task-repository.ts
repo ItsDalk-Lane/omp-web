@@ -1,6 +1,6 @@
 import type { TaskRepository, TaskListFilters } from "@/lib/application/ports/task-repository";
 import type { Task, TaskId } from "@/lib/kernel";
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "./sqlite-driver";
 import { parseJsonRecord, parseJsonValue, stringifyJson } from "./sqlite-helpers";
 
 type TaskRow = {
@@ -68,7 +68,7 @@ function buildListQuery(filters?: TaskListFilters): { sql: string; values: unkno
 }
 
 export class SqliteTaskRepository implements TaskRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqliteDatabase) {}
 
   getById(id: TaskId): Task | null {
     const row = this.db.prepare(

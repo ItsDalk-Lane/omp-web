@@ -1,6 +1,6 @@
 import type { RunRepository } from "@/lib/application/ports/run-repository";
 import type { Run, RunId, RuntimeKind, TaskId } from "@/lib/kernel";
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "./sqlite-driver";
 import { parseJsonRecord, stringifyJson } from "./sqlite-helpers";
 
 type RunRow = {
@@ -31,7 +31,7 @@ function mapRow(row: RunRow | undefined): Run | null {
 }
 
 export class SqliteRunRepository implements RunRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqliteDatabase) {}
 
   getById(id: RunId): Run | null {
     const row = this.db.prepare("SELECT id, task_id, runtime_kind, native_runtime_id, status, metadata_json, created_at, updated_at, last_seen_at FROM runs WHERE id = ?").get(id) as RunRow | undefined;
