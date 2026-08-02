@@ -92,20 +92,20 @@
 ## 精简内置 pi-subagents（2026-07-31）
 
 - [x] 生成并更新 `patches/pi-subagents+0.37.2.patch`，核心改动 4 处全部包含：
- 	- 删除 `node_modules/pi-subagents/package.json` 里 `pi.skills` / `pi.prompts` 清单引用。
- 	- 删除 `src/extension/index.ts` 中 `registerSlashCommands(pi, state);`。
- 	- 删除 `src/watchdog/register-main.ts` 中 `pi.registerCommand("subagents-watchdog", ...)` 命令注册块。
- 	- 删除 `node_modules/pi-subagents/agents/` 下 9 个内置 agent 文件（advisor/context-builder/delegate/oracle/planner/researcher/reviewer/scout/worker）。
+  - 删除 `node_modules/pi-subagents/package.json` 里 `pi.skills` / `pi.prompts` 清单引用。
+  - 删除 `src/extension/index.ts` 中 `registerSlashCommands(pi, state);`。
+  - 删除 `src/watchdog/register-main.ts` 中 `pi.registerCommand("subagents-watchdog", ...)` 命令注册块。
+  - 删除 `node_modules/pi-subagents/agents/` 下 9 个内置 agent 文件（advisor/context-builder/delegate/oracle/planner/researcher/reviewer/scout/worker）。
 - [x] pi-web 改动完成：
- 	- `package.json` 将 `pi-subagents` 从 `^0.37.2` 锁定为 `0.37.2`。
- 	- `components/SubagentsConfig.tsx` 移除「禁用全部内置 agents」设置项与对应禁用逻辑。
+  - `package.json` 将 `pi-subagents` 从 `^0.37.2` 锁定为 `0.37.2`。
+  - `components/SubagentsConfig.tsx` 移除「禁用全部内置 agents」设置项与对应禁用逻辑。
 - [x] 验证通过：`npx patch-package --reverse && npx patch-package`（两次均应用 `pi-subagents@0.37.2 ✔`）。
 - [x] 验证通过：`node_modules/.bin/tsc --noEmit`、`npm run lint`。
 - [x] API 验证（30141 端口现有服务）：
- 	- `get_tools` 仍包含 `subagent`、`subagent_wait`、`subagent_supervisor`、`intercom`。
- 	- `get_commands` 仅剩 6 个 `skill:*` 命令；`run/chain/parallel/subagents*/prompt-workflow/chain-prompts/subagents-watchdog` 全部不存在。
- 	- `GET /api/subagents/agents?cwd=...` 返回 `{"agents":[],"diagnostics":[]}`，builtin 分组为空。
- 	- 实测主智能体通过 `subagent` 工具完成 `action:list -> action:create -> SINGLE 运行`，子智能体返回 `TEMP_CORE_OK`；随后已执行 `action:delete` 清理临时 agent。
+  - `get_tools` 仍包含 `subagent`、`subagent_wait`、`subagent_supervisor`、`intercom`。
+  - `get_commands` 仅剩 6 个 `skill:*` 命令；`run/chain/parallel/subagents*/prompt-workflow/chain-prompts/subagents-watchdog` 全部不存在。
+  - `GET /api/subagents/agents?cwd=...` 返回 `{"agents":[],"diagnostics":[]}`，builtin 分组为空。
+  - 实测主智能体通过 `subagent` 工具完成 `action:list -> action:create -> SINGLE 运行`，子智能体返回 `TEMP_CORE_OK`；随后已执行 `action:delete` 清理临时 agent。
 
 > 注：本文件此前残存另一会话的 8 行规划记录（leader/planning-with-files），与本任务无关，已覆盖。
 
@@ -775,6 +775,7 @@ __需求__：手动一项项填表单太慢，要求直接粘贴 `{"mcpServers":
   - `diff -r --exclude=node_modules --exclude=PROVENANCE.md node_modules/pi-mcp-adapter extensions/pi-mcp-adapter` → 无输出，exit=0
   - `diff -r --exclude=node_modules --exclude=PROVENANCE.md node_modules/pi-subagents extensions/pi-subagents` → 无输出，exit=0
 - [x] 指纹基线 `find extensions -type f | sort | xargs shasum -a 256`：共 209 个文件，存档于 /tmp/ext-fingerprint-baseline.txt（任务 3 复核比对）；完整清单：
+
 ```
 a368d6000e565e047fbd230b20bf4d4089b5cc23313a5d818266fe13f9722d7b  extensions/pi-mcp-adapter/CHANGELOG.md
 2d20dfacd9742706e564470dc77438608a1e54b0ed46959f080709389209093c  extensions/pi-mcp-adapter/LICENSE
@@ -1000,6 +1001,7 @@ a871336318f1199426f38aa0d4893926ca3e78028232e7d8976182cfdd4b0fc2  extensions/pi-
 ### 任务 3：功能不变验证（完成）
 
 - [x] 新增 `scripts/verify-bundled-extensions.mjs`（仿 smoke-api 隔离起服，端口 30151/30152/30153），实跑输出：
+
 ```
   mcpStatus: version=1 servers=0
 PASS mcpStatus snapshot appears within 15s (adapter loaded)
@@ -1013,6 +1015,7 @@ PASS mcpStatus recovers after restoring the adapter dir
 PASS recovered server log has no bundled not-found warning
 VERIFY PASS 7 checks (positive + negative + recovery)
 ```
+
 - [x] 反向验证红→绿：临时改名 extensions/pi-mcp-adapter → 日志出现 not found 警告且 mcpStatus 轮询 15s 始终缺失（红）；还原后 mcpStatus 恢复出现（绿）。改名期间未做其它事。
 - [x] `node scripts/smoke-api.mjs`：15/15 PASS，67 route modules。
 - [x] `npm run check` 全绿：主测试 292/0/0 + pi-adapter 11/0/0＝303 ≥ 303，skipped 0。
@@ -1058,7 +1061,7 @@ VERIFY PASS 7 checks (positive + negative + recovery)
 - [x] 删除 8 个名单文件（rm）：adapter 的 `oauth-handler.ts`、`onboarding-state.ts`、`cli.js`、`banner.png`；subagents 的 `src/tui/render-helpers.ts`、`src/api/capability-ceiling.ts`、`src/api/preflight.ts`、`install.mjs`。
 - [x] `extensions/pi-mcp-adapter/package.json` 只删 `"bin"` 字段；`extensions/pi-subagents/package.json` 的 exports 只删 `"./capability-ceiling"`、`"./preflight"` 两个子路径（其余字段逐字节未动，两文件 JSON 校验通过）。
 - [x] 两个 PROVENANCE.md 各追加一段删除记录（删了哪些、依据、已知残留）。
-- [x] 验收（2026-08-01 实跑）：`git status --short -- extensions/` 恰好 8 D＋4 M、无其它；全量 `git status --short` 额外只有本任务簿记 `M progress.md` 与白名单外既有散落文件 `?? "eslint.config 2.mjs"`；`find extensions -type f | wc -l` = **201**。
+- [x] 验收（2026-08-01 实跑）：`git status --short -- extensions/` 恰好 8 D＋4 M、无其它；全量 `git status --short` 额外只有本任务簿记 `M progress.md` 与白名单外既有散落文件 `?? "eslint.config 2.mjs"`；`find extensions -type f | wc -l` = __201__。
 - [!] 任务书三处写「9 个文件/200 计数/9 删」，但任务 1 名单逐项只有 8 个；按「只许删名单内文件，多删一个算失败」执行名单，实测为 8 删＋4 改、计数 201。出入证据与判断已写 BLOCKED.md 最上面。
 
 ### 任务 2：门禁复跑与指纹核对（完成）
