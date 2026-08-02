@@ -77,6 +77,44 @@ export function toKernelEventFromPiEvent(event: PiRuntimeEvent, context: PiEvent
         result: isRecord(event.result) ? event.result : null,
         errorMessage: typeof event.errorMessage === "string" ? event.errorMessage : undefined,
       }, source, context.operationId);
+    // omp 新增的运行时信号（pi 旧 SDK 没有）。这些事件暂无对应的 kernel 事件
+    // 类型，统一映射成 native.diagnostic，但带上可读 message（而非泛泛的
+    // "Unmapped native event"），便于前端诊断面板区分。后续如需在 UI 里
+    // 展示 mode/goal/notice，可在此处升级为专用 kernel 事件。
+    case "ttsr_triggered":
+      return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
+        nativeType,
+        message: "TTSR rule triggered",
+        rules: Array.isArray(event.rules) ? event.rules : [],
+      }, source, context.operationId);
+    case "notice":
+      return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
+        nativeType,
+        message: typeof event.message === "string" ? event.message : "Agent notice",
+        level: typeof event.level === "string" ? event.level : "info",
+        noticeSource: typeof event.source === "string" ? event.source : undefined,
+      }, source, context.operationId);
+    case "goal_updated":
+      return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
+        nativeType,
+        message: "Agent goal updated",
+        goal: event.goal ?? null,
+      }, source, context.operationId);
+    case "todo_reminder":
+      return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
+        nativeType,
+        message: "Todo reminder",
+      }, source, context.operationId);
+    case "todo_auto_clear":
+      return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
+        nativeType,
+        message: "Todos auto-cleared",
+      }, source, context.operationId);
+    case "irc_message":
+      return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
+        nativeType,
+        message: "IRC message",
+      }, source, context.operationId);
     default:
       return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
         nativeType,
