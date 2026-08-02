@@ -26,7 +26,6 @@ server/api/kernel/retention/route.ts
 server/api/models-config/route.ts
 server/api/models-config/test/route.ts
 server/api/models/route.ts
-server/api/plugins/route.ts
 server/api/project-trust/route.ts
 server/api/runtimes/route.ts
 server/api/sessions/[id]/auto-name/route.ts

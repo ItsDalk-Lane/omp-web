@@ -130,11 +130,11 @@ async function stopServer() {
 try {
   await waitForServer();
 
-  await check("61-route inventory points at current server modules", async () => {
+  await check("60-route inventory points at current server modules", async () => {
     const inventory = (await readFile(join(projectRoot, "scripts/route-inventory.txt"), "utf8"))
       .split("\n")
       .filter(Boolean);
-    assert.equal(inventory.length, 61);
+    assert.equal(inventory.length, 60);
     await Promise.all(inventory.map((routePath) => access(join(projectRoot, routePath))));
   });
 
