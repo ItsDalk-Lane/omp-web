@@ -98,7 +98,7 @@
       "icon": "build/icon.png",
       "category": "public.app-category.developer-tools",
       "identity": null,
-      "x64ArchFiles": "**/node_modules/**",
+      "x64ArchFiles": "**/{node_modules,bun-bin}/**",
       "extraResources": [
         {
           "from": "vendor/bun/darwin-arm64/",
