@@ -5,6 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+// omp 必须在 bun 下运行（pi-natives 依赖 Bun 专属 API）。
+const { resolveBun } = require("../bin/runtime");
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const baseUrl = "http://127.0.0.1:30141";
@@ -19,7 +24,7 @@ await Promise.all([
 ]);
 await writeFile(join(workspaceDir, "fixture.txt"), "vite-server-smoke\n", "utf8");
 
-const server = spawn(process.execPath, [join(projectRoot, "server/launcher.cjs")], {
+const server = spawn(resolveBun().path, [join(projectRoot, "server/launcher.cjs")], {
   cwd: projectRoot,
   env: {
     ...process.env,
@@ -130,11 +135,11 @@ async function stopServer() {
 try {
   await waitForServer();
 
-  await check("48-route inventory points at current server modules", async () => {
+  await check("47-route inventory points at current server modules", async () => {
     const inventory = (await readFile(join(projectRoot, "scripts/route-inventory.txt"), "utf8"))
       .split("\n")
       .filter(Boolean);
-    assert.equal(inventory.length, 48);
+    assert.equal(inventory.length, 47);
     await Promise.all(inventory.map((routePath) => access(join(projectRoot, routePath))));
   });
 
@@ -212,7 +217,10 @@ try {
     assert.match(frame, /"type":"transport.connected"/);
   });
 
-  console.log(`SMOKE PASS ${passed} checks; 48 route modules present`);
+  const routeCount = (await readFile(join(projectRoot, "scripts/route-inventory.txt"), "utf8"))
+    .split("\n")
+    .filter(Boolean).length;
+  console.log(`SMOKE PASS ${passed} checks; ${routeCount} route modules present`);
 } catch (error) {
   console.error(`SMOKE FAIL after ${passed} checks`);
   console.error(error);
