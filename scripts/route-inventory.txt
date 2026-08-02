@@ -23,9 +23,6 @@ server/api/git/status/route.ts
 server/api/home/route.ts
 server/api/kernel/backup/route.ts
 server/api/kernel/retention/route.ts
-server/api/mcp/action/route.ts
-server/api/mcp/route.ts
-server/api/mcp/status/route.ts
 server/api/models-config/route.ts
 server/api/models-config/test/route.ts
 server/api/models/route.ts

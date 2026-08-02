@@ -52,7 +52,6 @@ function isKnownEventType(value: string): value is KernelEvent["type"] {
     "compaction.completed",
     "extension.ui.requested",
     "extension.failed",
-    "runtime.status.updated",
     "native.diagnostic",
     "artifact.registered",
     "artifact.updated",
@@ -118,8 +117,6 @@ function isValidPayload(type: KernelEvent["type"], payload: unknown): boolean {
       return (payload.extensionPath === undefined || isString(payload.extensionPath))
         && (payload.event === undefined || isString(payload.event))
         && isString(payload.errorMessage);
-    case "runtime.status.updated":
-      return payload.statusType === "mcp";
     case "native.diagnostic":
       return isString(payload.nativeType) && isString(payload.message);
     case "artifact.registered":
@@ -208,8 +205,6 @@ export function decodeKernelEvent(input: unknown, options: DecodeKernelEventOpti
         event: isString(event.event) ? event.event : undefined,
         errorMessage: isString(event.error) ? event.error : "Extension failed",
       }, { kind: "extension", adapter: "pi", nativeType: event.type });
-    case "mcp_status":
-      return createKernelEvent("runtime.status.updated", options.taskId, options.runId, { statusType: "mcp", snapshot: event.snapshot }, source);
     default:
       return null;
   }

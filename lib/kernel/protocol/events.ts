@@ -48,7 +48,6 @@ export type CompactionStartedEvent = KernelEventEnvelope<"compaction.started", R
 export type CompactionCompletedEvent = KernelEventEnvelope<"compaction.completed", { aborted?: boolean; reason?: string; result?: Record<string, unknown> | null; errorMessage?: string }>;
 export type ExtensionUiRequestedEvent = KernelEventEnvelope<"extension.ui.requested", { request: ExtensionUiRequest }>;
 export type ExtensionFailedEvent = KernelEventEnvelope<"extension.failed", { extensionPath?: string; event?: string; errorMessage: string }>;
-export type RuntimeStatusUpdatedEvent = KernelEventEnvelope<"runtime.status.updated", { statusType: "mcp"; snapshot: unknown }>;
 export type NativeDiagnosticEvent = KernelEventEnvelope<"native.diagnostic", { nativeType: string; message: string }>;
 export type ArtifactRegisteredEvent = KernelEventEnvelope<"artifact.registered", { artifactId: string; artifactType: string }>;
 export type ArtifactUpdatedEvent = KernelEventEnvelope<"artifact.updated", { artifactId: string; changedFields: string[] }>;
@@ -78,7 +77,6 @@ export type KernelEvent =
   | CompactionCompletedEvent
   | ExtensionUiRequestedEvent
   | ExtensionFailedEvent
-  | RuntimeStatusUpdatedEvent
   | NativeDiagnosticEvent
   | ArtifactRegisteredEvent
   | ArtifactUpdatedEvent

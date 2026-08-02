@@ -1,6 +1,5 @@
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
 import { existsSync, writeFileSync } from "fs";
-import type { McpControlAction, McpControlNotice, McpControlResult, McpStatusSnapshot } from "./mcp-extension";
 import { cacheSessionPath, invalidateSessionListCache } from "./session-reader";
 import type { AgentSessionLike, ExtensionUiContextLike } from "./pi-types";
 import {
@@ -64,11 +63,6 @@ export class AgentSessionWrapper {
   private extensionBindingPromise: Promise<void> | null = null;
   private extensionBindingError: unknown = null;
   private forceEmptySystemPrompt = false;
-  private mcpStatus: McpStatusSnapshot | null = null;
-  private mcpControlChannel: {
-    isReady: () => boolean;
-    send: (request: { action: McpControlAction; server?: string }) => Promise<McpControlResult>;
-  } | null = null;
   private unsubscribe: (() => void) | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private onDestroyCallback: (() => void) | null = null;
@@ -139,44 +133,6 @@ export class AgentSessionWrapper {
   setForceEmptySystemPrompt(force: boolean): void {
     this.forceEmptySystemPrompt = force;
     this.applyForcedEmptySystemPrompt();
-  }
-
-  /** Latest MCP status snapshot published by the bundled pi-mcp-adapter. */
-  getMcpStatus(): McpStatusSnapshot | null {
-    return this.mcpStatus;
-  }
-
-  setMcpStatus(snapshot: McpStatusSnapshot | null): void {
-    this.mcpStatus = snapshot;
-    this.emit(createKernelEvent(
-      "runtime.status.updated",
-      this.runtimeContext.taskId,
-      this.runtimeContext.runId,
-      { statusType: "mcp", snapshot },
-      { kind: "runtime", adapter: "pi", nativeType: "mcp_status" },
-      this.getCurrentOperationId(),
-    ));
-  }
-
-  /** Wire the per-session MCP control channel provided by the pi session factory. */
-  setMcpControlChannel(channel: AgentSessionWrapper["mcpControlChannel"]): void {
-    this.mcpControlChannel = channel;
-  }
-
-  isMcpControlReady(): boolean {
-    return this.mcpControlChannel?.isReady() ?? false;
-  }
-
-  async sendMcpControl(request: { action: McpControlAction; server?: string }): Promise<McpControlResult> {
-    if (!this.mcpControlChannel) {
-      return { requestId: "", ok: false, message: "MCP control channel unavailable" };
-    }
-    return this.mcpControlChannel.send(request);
-  }
-
-  /** Adapter-originated progress messages (OAuth URLs, reconnect outcomes, …). */
-  emitMcpControlNotice(notice: McpControlNotice): void {
-    this.extensionUi.emitNotification(notice.text, notice.level);
   }
 
   beginExtensionBinding(options: ExtensionBindingOptions = {}): void {
@@ -339,9 +295,6 @@ export class AgentSessionWrapper {
       runtime: this.runtime,
       extensionUi: this.extensionUi,
       isPromptRunning: () => this.promptRunning,
-      getMcpStatus: () => this.mcpStatus,
-      isMcpControlReady: () => this.isMcpControlReady(),
-      sendMcpControl: (request) => this.sendMcpControl(request),
       waitForExtensionsBound: () => this.waitForExtensionsBound(),
       setForceEmptySystemPrompt: (force) => this.setForceEmptySystemPrompt(force),
       applyForcedEmptySystemPrompt: () => this.applyForcedEmptySystemPrompt(),
@@ -709,9 +662,6 @@ export async function startRpcSession(
     });
     registry.set(realSessionId, wrapper);
     wrapper.beginExtensionBinding({ forceEmptySystemPrompt: runtime.forceEmptySystemPrompt });
-    runtime.subscribeMcpStatus((snapshot) => wrapper.setMcpStatus(snapshot));
-    wrapper.setMcpControlChannel({ isReady: runtime.isMcpControlReady, send: runtime.sendMcpControl });
-    runtime.subscribeMcpControlNotices((notice) => wrapper.emitMcpControlNotice(notice));
 
     return { session: wrapper, realSessionId, runtimeContext };
   })().finally(() => {

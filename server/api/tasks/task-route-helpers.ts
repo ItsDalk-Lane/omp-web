@@ -28,7 +28,6 @@ const TASK_EVENT_TYPES = new Set<KernelEvent["type"]>([
   "compaction.completed",
   "extension.ui.requested",
   "extension.failed",
-  "runtime.status.updated",
   "native.diagnostic",
   "artifact.registered",
   "artifact.updated",

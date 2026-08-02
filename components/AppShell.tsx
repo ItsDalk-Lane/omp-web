@@ -10,7 +10,6 @@ import { TabBar, type Tab } from "./TabBar";
 import { ModelsConfig } from "./ModelsConfig";
 import { SkillsConfig } from "./SkillsConfig";
 import { PluginsConfig } from "./PluginsConfig";
-import { McpConfig } from "./McpConfig";
 import { SubagentsConfig } from "./SubagentsConfig";
 import { ProjectTrustDialog } from "./ProjectTrustDialog";
 import { WorkspaceConfig } from "./WorkspaceConfig";
@@ -141,7 +140,6 @@ export function AppShell() {
   const [modelsRefreshKey, setModelsRefreshKey] = useState(0);
   const [skillsConfigOpen, setSkillsConfigOpen] = useState(false);
   const [pluginsConfigOpen, setPluginsConfigOpen] = useState(false);
-  const [mcpConfigOpen, setMcpConfigOpen] = useState(false);
   const [subagentsConfigOpen, setSubagentsConfigOpen] = useState(false);
   const [workspaceConfigOpen, setWorkspaceConfigOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
@@ -959,20 +957,6 @@ export function AppShell() {
                 <path d="M15 7V2" />
                 <path d="M6 13V8a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5a6 6 0 0 1-12 0Z" />
                 <path d="M12 19v3" />
-              </svg>
-            ),
-          },
-          {
-            label: "MCP",
-            onClick: () => setMcpConfigOpen(true),
-            disabled: !activeCwd && !selectedSession?.cwd && !newSessionCwd,
-            icon: (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="3" />
-                <circle cx="4" cy="6" r="2" /><circle cx="20" cy="6" r="2" /><circle cx="12" cy="20" r="2" />
-                <line x1="5.6" y1="7.2" x2="9.8" y2="10.6" />
-                <line x1="18.4" y1="7.2" x2="14.2" y2="10.6" />
-                <line x1="12" y1="15" x2="12" y2="18" />
               </svg>
             ),
           },
@@ -2055,14 +2039,6 @@ export function AppShell() {
         cwd={projectTrustCwd}
         sessionId={selectedSession?.id ?? null}
         onClose={() => setPluginsConfigOpen(false)}
-        onReloaded={() => setSessionKey((k) => k + 1)}
-      />
-    )}
-    {mcpConfigOpen && projectTrustCwd && (
-      <McpConfig
-        cwd={projectTrustCwd}
-        sessionId={selectedSession?.id ?? null}
-        onClose={() => setMcpConfigOpen(false)}
         onReloaded={() => setSessionKey((k) => k + 1)}
       />
     )}
