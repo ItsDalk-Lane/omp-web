@@ -21,7 +21,7 @@ pi-web runs on **@oh-my-pi/pi-coding-agent@17.2.4** (a Bun-first fork of pi-mono
 
 - **Why bun is mandatory**: omp's `@oh-my-pi/pi-natives` (Rust addon loader) and `@oh-my-pi/pi-utils` use Bun-only globals (`import.meta.dir`, top-level `Bun.env`). Node cannot load `createAgentSession` under any flag; bun loads it natively.
 - **Why persistence uses `bun:sqlite`**: bun has no `node:sqlite` built-in. `lib/persistence/sqlite-driver.ts` is the single seam that re-exports bun:sqlite; flip it back to `node:sqlite` if the runtime ever returns to Node.
-- **Config dir**: `~/.omp/agent` (omp default). `PI_CODING_AGENT_DIR` is still honored by omp as an override. Old `~/.pi/agent` sessions are NOT migrated — fresh start by decision.
+- **Config dir**: `~/.omp/agent` (omp default). `PI_CODING_AGENT_DIR` is still honored by omp as an override. Old `~/.pi/agent` sessions are NOT migrated — fresh start by decision. omp maintains a SQLite index (`~/.omp/agent/agent.db`, `models.db`) alongside the `.jsonl` session files; the `.jsonl` files are still the source of truth for session content.
 - **Built-in features disabled in web sessions**: `createAgentSession` is called with `enableMCP: false`, `disableExtensionDiscovery: true`, `spawns: ""` (no MCP manager, no auto-discovered extensions, no subagent task tool).
 - **Test runner**: `bun test`. `lib/http-dispatcher.test.mjs` is skipped under bun (undici proxy agent doesn't drive bun's native fetch; bun proxy config goes through `BUN_HTTP_PROXY` / bunfig.toml).
 

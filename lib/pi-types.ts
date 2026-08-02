@@ -123,8 +123,8 @@ export interface AgentSessionLike {
   steer(text: string, images?: Array<{ type: "image"; data: string; mimeType: string }>): Promise<void>;
   followUp(text: string, images?: Array<{ type: "image"; data: string; mimeType: string }>): Promise<void>;
   readonly pendingMessageCount: number;
-  getSteeringMessages(): readonly string[];
-  getFollowUpMessages(): readonly string[];
+  // omp 合并了 pi 的 getSteeringMessages()/getFollowUpMessages() 为单个方法。
+  getQueuedMessages(): { steering: readonly string[]; followUp: readonly string[] };
   clearQueue(): { steering: string[]; followUp: string[] };
   getAllTools(): ToolInfo[];
   getActiveToolNames(): string[];

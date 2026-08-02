@@ -55,7 +55,7 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:pi-adapter",
     "prepublishOnly": "npm run check && npm run build",
     "release": "npm run prepublishOnly && echo \"Publishing is disabled in this fork. Confirm package ownership before enabling npm publish.\"",
-    "update:pi": "npm install --save-exact @earendil-works/pi-agent-core@latest @earendil-works/pi-ai@latest @earendil-works/pi-coding-agent@latest @earendil-works/pi-tui@latest && npm run typecheck && npm run lint",
+    "update:pi": "npm install --save-exact @oh-my-pi/pi-agent-core@latest @oh-my-pi/pi-coding-agent@latest && npm run typecheck && npm run lint",
     "electron:build": "npm run build && electron-builder",
     "release:win": "npm run build && electron-builder --win nsis --publish always",
     "release:mac": "npm run build && electron-builder --mac dmg --universal --publish always",

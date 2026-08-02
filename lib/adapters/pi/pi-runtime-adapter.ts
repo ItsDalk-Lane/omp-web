@@ -42,10 +42,15 @@ export class PiRuntimeAdapter {
       autoRetryEnabled: this.session.autoRetryEnabled,
       model: model ? { id: model.id, provider: model.provider } : undefined,
       pendingMessageCount: this.session.pendingMessageCount,
-      queuedMessages: {
-        steering: [...this.session.getSteeringMessages()],
-        followUp: [...this.session.getFollowUpMessages()],
-      },
+      // omp 把 pi 的 getSteeringMessages()/getFollowUpMessages() 合并成单个
+      // getQueuedMessages()，返回 { steering, followUp } 两个 readonly string[]。
+      queuedMessages: (() => {
+        const queued = this.session.getQueuedMessages();
+        return {
+          steering: [...queued.steering],
+          followUp: [...queued.followUp],
+        };
+      })(),
       contextUsage: contextUsage
         ? { percent: contextUsage.percent, contextWindow: contextUsage.contextWindow, tokens: contextUsage.tokens }
         : null,

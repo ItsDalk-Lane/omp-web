@@ -34,6 +34,11 @@ export function toKernelEventFromPiEvent(event: PiRuntimeEvent, context: PiEvent
     case "agent_start":
     case "agent_end":
       return null;
+    // omp 新增的"一轮对话"边界事件（pi 旧 SDK 没有）。pi-web 已有
+    // message_start/end 处理消息级粒度，turn 级边界对前端非必需，忽略。
+    case "turn_start":
+    case "turn_end":
+      return null;
     case "message_start":
       return createKernelEvent("message.started", context.taskId, context.runId, { message: isRecord(event.message) ? normalizePiMessage(event.message as unknown as AgentMessage) as Partial<AgentMessage> : {} }, source, context.operationId);
     case "message_update":
