@@ -8,8 +8,10 @@
 
 const { spawnSync } = require("child_process");
 
-// omp 17.2.4 的 pi-natives 依赖 Bun ≥1.2 的 import.meta.dir 语义；留一点余量。
-const MIN_BUN_VERSION = "1.2.0";
+// omp 17.2.4 的 package.json engines 要求 bun >=1.3.14（pi-natives 的原生
+// 加载器用到该版本引入的 import.meta.dir 语义）。低于此版本加载 pi-natives
+// 会失败。与 ci.yml 的 setup-bun 版本保持一致。
+const MIN_BUN_VERSION = "1.3.14";
 
 function parseBunVersion(stdout) {
   // `bun --version` 输出形如 "1.3.9"（无 v 前缀）。
