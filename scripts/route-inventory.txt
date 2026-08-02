@@ -42,9 +42,6 @@ server/api/skills/install/route.ts
 server/api/skills/route.ts
 server/api/skills/search/route.ts
 server/api/skills/update/route.ts
-server/api/subagents/agents/route.ts
-server/api/subagents/chains/route.ts
-server/api/subagents/settings/route.ts
 server/api/tasks/[id]/approvals/[approvalId]/route.ts
 server/api/tasks/[id]/approvals/route.ts
 server/api/tasks/[id]/artifacts/[artifactId]/route.ts

@@ -657,7 +657,6 @@ export async function startRpcSession(
     wrapper.start();
 
     wrapper.onDestroy(() => {
-      runtime.dispose();
       registry.delete(realSessionId);
     });
     registry.set(realSessionId, wrapper);

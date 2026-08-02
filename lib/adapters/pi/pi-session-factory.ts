@@ -4,15 +4,9 @@ import {
   getAgentDir,
   initTheme,
   SessionManager,
-  SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import {
-  bundledExtensionSpecs,
-  isExtensionInstalledAsPackage,
-  resolveBundledExtensionDir,
-} from "../../bundled";
 import type { AgentSessionLike } from "../../pi-types";
-import { getProjectTrustStatus, projectTrustReloadOptions } from "../../project-trust";
+import { projectTrustReloadOptions } from "../../project-trust";
 
 export interface CreatePiSessionInput {
   cwd: string;
@@ -25,7 +19,6 @@ export interface PiSessionFactoryResult {
   realSessionId: string;
   realSessionFile: string | undefined;
   forceEmptySystemPrompt: boolean;
-  dispose: () => void;
 }
 
 function resolveToolOption(toolNames: string[] | undefined): string[] | undefined {
@@ -40,44 +33,9 @@ export async function createPiSession(input: CreatePiSessionInput): Promise<PiSe
     ? SessionManager.open(input.sessionFile, undefined)
     : SessionManager.create(input.cwd, undefined);
 
-  let settingsProbe: SettingsManager | null = null;
-  let settingsProbeError: unknown;
-  try {
-    const trustStatus = getProjectTrustStatus(input.cwd, agentDir);
-    settingsProbe = SettingsManager.create(input.cwd, agentDir, {
-      projectTrusted: trustStatus.trusted,
-    });
-  } catch (err) {
-    settingsProbeError = err;
-  }
-
-  const bundledExtensionPaths: string[] = [];
-  for (const spec of bundledExtensionSpecs) {
-    let installedAsPackage = false;
-    try {
-      if (settingsProbeError) throw settingsProbeError;
-      installedAsPackage = settingsProbe
-        ? isExtensionInstalledAsPackage(settingsProbe, spec.packageName)
-        : false;
-    } catch (err) {
-      console.warn(`[pi-web] failed to check installed packages for ${spec.packageName}:`, err instanceof Error ? err.message : err);
-    }
-    if (installedAsPackage) continue;
-
-    const extensionDir = resolveBundledExtensionDir(spec.packageName);
-    if (!extensionDir) continue;
-    spec.setup?.({ cwd: input.cwd });
-    bundledExtensionPaths.push(extensionDir);
-  }
-
   const services = await createAgentSessionServices({
     cwd: input.cwd,
     agentDir,
-    resourceLoaderOptions: {
-      ...(bundledExtensionPaths.length > 0
-        ? { additionalExtensionPaths: bundledExtensionPaths }
-        : {}),
-    },
     resourceLoaderReloadOptions: projectTrustReloadOptions(input.cwd, agentDir),
   });
   const toolsOption = resolveToolOption(input.toolNames);
@@ -92,6 +50,5 @@ export async function createPiSession(input: CreatePiSessionInput): Promise<PiSe
     realSessionId: session.sessionId as string,
     realSessionFile: session.sessionFile as string | undefined,
     forceEmptySystemPrompt: input.toolNames?.length === 0,
-    dispose: () => {},
   };
 }
