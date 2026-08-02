@@ -1,7 +1,7 @@
 import { ApiResponse } from "@/server/http";
 import { readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
-import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { SessionManager } from "@oh-my-pi/pi-coding-agent";
 import {
   resolveSessionPath,
   resolveSessionIdByPath,
@@ -125,14 +125,13 @@ export async function GET(
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const sm = SessionManager.open(filePath);
-    const entries = sm.getEntries() as never;
+    const sm = await SessionManager.open(filePath);
     const leafId = sm.getLeafId();
     const tree = projectTreeForResponse(sm.getTree());
     const searchParams = new URL(req.url).searchParams;
     const deferThinking = searchParams.has("deferThinking");
     const deferToolResultImages = searchParams.has("deferMedia");
-    const context = buildSessionContext(entries, leafId, { deferThinking, deferToolResultImages });
+    const context = await buildSessionContext(filePath, leafId, { deferThinking, deferToolResultImages });
 
     const header = sm.getHeader();
     let modified = header?.timestamp ?? new Date().toISOString();
@@ -186,8 +185,8 @@ export async function PATCH(
     if (!filePath) {
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
-    const sm = SessionManager.open(filePath);
-    sm.appendSessionInfo(name.trim());
+    const sm = await SessionManager.open(filePath);
+    await sm.setSessionName(name.trim(), "user");
     invalidateSessionListCache();
     return ApiResponse.json({ ok: true });
   } catch (error) {

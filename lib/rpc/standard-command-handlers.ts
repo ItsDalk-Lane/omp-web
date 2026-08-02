@@ -1,4 +1,3 @@
-import type { SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import { invalidateModelsCache } from "../models-cache";
 import { invalidateSessionListCache } from "../session-reader";
 import type { AgentSessionLike } from "../pi-types";
@@ -13,7 +12,6 @@ type StandardCommandContext = {
   isPromptRunning: () => boolean;
   setForceEmptySystemPrompt: (force: boolean) => void;
   applyForcedEmptySystemPrompt: () => void;
-  syncProjectTrust: () => void;
 };
 
 type StandardCommandHandler = (
@@ -42,11 +40,9 @@ const STANDARD_COMMAND_HANDLERS: Partial<Record<RuntimeCommand["type"], Standard
 
   set_model: async (command, context) => {
     const { provider, modelId } = expectCommand(command, "set_model");
-    let model = context.inner.modelRuntime.getModel(provider, modelId);
-    if (!model) {
-      await context.inner.modelRuntime.refresh?.({ allowNetwork: false });
-      model = context.inner.modelRuntime.getModel(provider, modelId);
-    }
+    // omp 用 ModelRegistry.find(provider, modelId) 取代 pi 的 modelRuntime.getModel。
+    // ModelRegistry 是同步构造的，pi-web 不做网络 refresh；找不到即报错。
+    const model = context.inner.modelRegistry.find(provider, modelId);
     if (!model) throw new Error(`Model not found: ${provider}/${modelId}`);
     await context.inner.setModel(model);
     invalidateModelsCache();
@@ -99,21 +95,22 @@ const STANDARD_COMMAND_HANDLERS: Partial<Record<RuntimeCommand["type"], Standard
   get_tools: (_command, context) => context.runtime.getTools(),
 
   get_commands: (_command, context) => {
-    const commands: SlashCommandInfo[] = [];
+    // omp 的 prompt templates 和 skills 都直接挂在 session 上
+    //（session.promptTemplates / session.skills），不再走 resourceLoader。
+    type CommandEntry = { name: string; description?: string; source: string };
+    const commands: CommandEntry[] = [];
     for (const template of context.inner.promptTemplates) {
       commands.push({
         name: template.name,
         description: template.description,
         source: "prompt",
-        sourceInfo: template.sourceInfo,
       });
     }
-    for (const skill of context.inner.resourceLoader.getSkills().skills) {
+    for (const skill of context.inner.skills) {
       commands.push({
         name: `skill:${skill.name}`,
         description: skill.description,
         source: "skill",
-        sourceInfo: skill.sourceInfo,
       });
     }
     return { commands };
@@ -128,7 +125,6 @@ const STANDARD_COMMAND_HANDLERS: Partial<Record<RuntimeCommand["type"], Standard
   },
 
   reload: async (_command, context) => {
-    context.syncProjectTrust();
     await context.inner.reload();
     context.applyForcedEmptySystemPrompt();
     return { success: true };

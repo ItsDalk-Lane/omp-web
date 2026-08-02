@@ -1,4 +1,3 @@
-import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
 import { existsSync, writeFileSync } from "fs";
 import { cacheSessionPath, invalidateSessionListCache } from "./session-reader";
 import type { AgentSessionLike } from "./pi-types";
@@ -30,7 +29,6 @@ import {
   subscribeToRunningSessions,
   trackStartingSessionCwd,
 } from "./rpc/session-registry";
-import { getProjectTrustStatus } from "./project-trust";
 import {
   dispatchStandardCommand,
   STANDARD_COMMAND_NOT_HANDLED,
@@ -198,7 +196,6 @@ export class AgentSessionWrapper {
       isPromptRunning: () => this.promptRunning,
       setForceEmptySystemPrompt: (force) => this.setForceEmptySystemPrompt(force),
       applyForcedEmptySystemPrompt: () => this.applyForcedEmptySystemPrompt(),
-      syncProjectTrust: () => this.syncProjectTrust(),
     });
     if (standardResult !== STANDARD_COMMAND_NOT_HANDLED) return standardResult;
 
@@ -286,33 +283,24 @@ export class AgentSessionWrapper {
           throw new Error("Cannot fork while a shell command is running");
         }
         const entryId = command.entryId;
-        const sessionManager = this.inner.sessionManager;
-        const currentSessionFile = this.inner.sessionFile;
 
-        if (!sessionManager.isPersisted()) return { cancelled: true };
-        if (!currentSessionFile) throw new Error("Persisted session is missing a session file");
-
-        const entry = sessionManager.getEntry(entryId);
-        if (!entry) throw new Error("Invalid entry ID for forking");
-
-        const sessionDir = sessionManager.getSessionDir();
-        let newSessionFile: string;
-
-        if (!entry.parentId) {
-          // Fork before the first message: create an empty session linked to this one
-          const newManager = SessionManager.create(sessionManager.getCwd(), sessionDir);
-          newManager.newSession({ parentSession: currentSessionFile });
-          newSessionFile = newManager.getSessionFile() as string;
-        } else {
-          // Fork after some history: copy path up to (but not including) the fork point
-          const sourceManager = SessionManager.open(currentSessionFile, sessionDir);
-          const forkedPath = sourceManager.createBranchedSession(entry.parentId);
-          if (!forkedPath) throw new Error("Failed to create forked session");
-          newSessionFile = forkedPath;
+        // omp 的 AgentSession.branch(entryId) 取代了 pi 0.82.1 时代手动拼装的
+        // createBranchedSession / newSession({parentSession})：它在 entryId 处
+        // 创建新会话文件、把当前 session 切换过去，并返回 cancelled 状态（hook 可
+        // 取消）。pi-web 的 fork 语义仍是"在用户消息处分叉到新文件"。
+        if (!this.inner.sessionFile) {
+          throw new Error("Persisted session is missing a session file");
         }
 
-        const newSessionId = SessionManager.open(newSessionFile, sessionDir).getSessionId();
-        cacheSessionPath(newSessionId, newSessionFile);
+        const result = await this.inner.branch(entryId);
+        if (result.cancelled) return { cancelled: true };
+
+        // branch() 切换了 inner 指向的新会话文件。读新 session id 后立即销毁
+        // wrapper，让下一次请求从原始会话文件重新加载一个干净的 AgentSession
+        //（避免 fork 后的 inner 状态污染后续请求）。
+        const newSessionId = this.inner.sessionManager.getSessionId();
+        const newSessionFile = this.inner.sessionManager.getSessionFile();
+        if (newSessionFile) cacheSessionPath(newSessionId, newSessionFile);
         invalidateSessionListCache();
         this.destroy();
         return { cancelled: false, newSessionId };
@@ -456,11 +444,6 @@ export class AgentSessionWrapper {
       default:
         throw new Error(`Unsupported command: ${type}`);
     }
-  }
-
-  private syncProjectTrust(): void {
-    const status = getProjectTrustStatus(this.cwd, getAgentDir());
-    this.inner.settingsManager.setProjectTrusted(status.trusted);
   }
 
   destroy(): void {

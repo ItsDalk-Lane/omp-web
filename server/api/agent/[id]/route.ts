@@ -30,7 +30,7 @@ export async function POST(
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const cwd = getSessionCwd(filePath) ?? process.cwd();
+    const cwd = (await getSessionCwd(filePath)) ?? process.cwd();
 
     const { session } = await startRpcSession(id, filePath, cwd);
     const result = await session.send(body);

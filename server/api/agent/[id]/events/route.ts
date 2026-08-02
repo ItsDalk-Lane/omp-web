@@ -29,7 +29,7 @@ export async function GET(
     if (!filePath) {
       return new Response("Session not found", { status: 404 });
     }
-    const cwd = getSessionCwd(filePath) ?? process.cwd();
+    const cwd = (await getSessionCwd(filePath)) ?? process.cwd();
     try {
       ({ session, runtimeContext } = await startRpcSession(id, filePath, cwd));
     } catch (error) {

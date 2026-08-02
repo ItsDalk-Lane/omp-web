@@ -72,8 +72,3 @@ export interface WorktreeDeleteErrorResponse {
   error?: string;
   dirty?: boolean;
 }
-
-export interface ProjectTrustStatus {
-  requiresTrust: boolean;
-  trusted: boolean;
-}

@@ -1,5 +1,4 @@
 import { ApiResponse } from "@/server/http";
-import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { resolveSessionPath, buildSessionContext } from "@/lib/session-reader";
 
 export async function GET(
@@ -18,8 +17,9 @@ export async function GET(
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const sm = SessionManager.open(filePath);
-    const context = buildSessionContext(sm.getEntries() as never, leafId, {
+    // buildSessionContext 现在接受 filePath + leafId（内部 SessionManager.open
+    // 是 async，且 omp 用 sm.branch(leafId) 定位历史 leaf）。
+    const context = await buildSessionContext(filePath, leafId, {
       deferThinking,
       deferToolResultImages,
     });

@@ -1,15 +1,11 @@
-import {
-  Agent,
-  type AgentMessage,
-  type AgentOptions,
-  type AgentTool,
-} from "@earendil-works/pi-agent-core";
-import type { AgentSession } from "@earendil-works/pi-coding-agent";
+// 会话标题的纯文本处理工具。
+//
+// omp 17.2.4 内置了 AgentSession.generateTitle(firstMessage)，pi-web 不再自实现
+// 影子 Agent 标题生成（pi 0.82.1 时代的 AgentOptions.transport/toolExecution 已
+// 移除，systemPrompt 变 string[]，自实现维护成本过高）。这里只保留标题解析、
+// 清洗、追加请求等纯文本辅助函数，供调试或将来自定义标题管线复用。
 
-const TITLE_TIMEOUT_MS = 90_000;
-const MAX_TITLE_LENGTH = 80;
-
-const TITLE_PROMPT = `Create a concise title for this session based on the conversation above.
+export const TITLE_PROMPT = `Create a concise title for this session based on the conversation above.
 
 Requirements:
 - Match the primary language used by the user.
@@ -17,6 +13,8 @@ Requirements:
 - Use 4-12 words for space-separated languages, or 8-24 characters for CJK text when practical.
 - Do not call any tools.
 - Return only the title as plain text, with no quotes, label, markdown, or explanation.`;
+
+export const MAX_TITLE_LENGTH = 80;
 
 export interface GeneratedSessionTitle {
   title: string;
@@ -29,52 +27,12 @@ export interface GeneratedSessionTitle {
   };
 }
 
-function createShadowTools(tools: AgentTool[]): AgentTool[] {
-  return tools.map((tool) => ({
-    ...tool,
-    execute: async () => {
-      throw new Error("Tools cannot be executed while generating a session title");
-    },
-  }));
-}
-
-/**
- * Build a temporary Agent configuration whose provider-facing prefix matches
- * the source Agent. Tool implementations are replaced without changing their
- * names, descriptions, or schemas, so a naming run cannot mutate the project.
- */
-export function buildSessionTitleAgentOptions(source: Agent): AgentOptions {
-  const state = source.state;
-  return {
-    initialState: {
-      systemPrompt: state.systemPrompt,
-      model: state.model,
-      thinkingLevel: state.thinkingLevel,
-      tools: createShadowTools(state.tools),
-      messages: state.messages,
-    },
-    convertToLlm: source.convertToLlm,
-    transformContext: source.transformContext,
-    streamFn: source.streamFunction,
-    getApiKey: source.getApiKey,
-    onPayload: source.onPayload,
-    onResponse: source.onResponse,
-    steeringMode: source.steeringMode,
-    followUpMode: source.followUpMode,
-    sessionId: source.sessionId,
-    thinkingBudgets: source.thinkingBudgets,
-    transport: source.transport,
-    maxRetryDelayMs: source.maxRetryDelayMs,
-    toolExecution: source.toolExecution,
-  };
-}
-
 /**
  * A running source session usually ends in the user message currently being
  * answered. Fold the title request into a copy of that message so the title
  * request does not send two consecutive user messages to the provider.
  */
-export function appendTitleRequestToTrailingUser(messages: AgentMessage[]): AgentMessage[] {
+export function appendTitleRequestToTrailingUser(messages: Array<{ role: string; content: string | Array<{ type: string; text?: string }> }>): typeof messages {
   const lastMessage = messages.at(-1);
   if (!lastMessage || lastMessage.role !== "user") return messages;
 
@@ -133,76 +91,4 @@ export function parseGeneratedSessionTitle(raw: string): string {
     value = characters.slice(0, MAX_TITLE_LENGTH).join("").trim();
   }
   return value;
-}
-
-function getAssistantResult(agent: Agent, historyLength: number): GeneratedSessionTitle {
-  const generatedMessages = agent.state.messages.slice(historyLength);
-  for (let i = generatedMessages.length - 1; i >= 0; i--) {
-    const message = generatedMessages[i];
-    if (message.role !== "assistant") continue;
-    if (message.stopReason === "error") {
-      throw new Error(message.errorMessage || "The title model request failed");
-    }
-    const text = message.content
-      .filter((block) => block.type === "text")
-      .map((block) => block.text)
-      .join("\n")
-      .trim();
-    if (!text) continue;
-    return {
-      title: parseGeneratedSessionTitle(text),
-      ...(message.usage ? {
-        usage: {
-          input: message.usage.input,
-          output: message.usage.output,
-          cacheRead: message.usage.cacheRead,
-          cacheWrite: message.usage.cacheWrite,
-          total: message.usage.totalTokens,
-        },
-      } : {}),
-    };
-  }
-  throw new Error("The model did not return a session title");
-}
-
-export async function generateSessionTitle(source: AgentSession): Promise<GeneratedSessionTitle> {
-  const sourceAgent = source.agent;
-  await sourceAgent.waitForIdle();
-
-  const historyLength = sourceAgent.state.messages.length;
-  if (!sourceAgent.state.messages.some((message) => message.role === "user")) {
-    throw new Error("The session has no user messages to name");
-  }
-
-  const options = buildSessionTitleAgentOptions(sourceAgent);
-  const continuesFromTrailingUser = sourceAgent.state.messages.at(-1)?.role === "user";
-  if (continuesFromTrailingUser) {
-    options.initialState!.messages = appendTitleRequestToTrailingUser(sourceAgent.state.messages);
-  }
-
-  const temporaryAgent = new Agent(options);
-  const runPromise = continuesFromTrailingUser
-    ? temporaryAgent.continue()
-    : temporaryAgent.prompt(TITLE_PROMPT);
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-
-  try {
-    await Promise.race([
-      runPromise,
-      new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => {
-          temporaryAgent.abort();
-          reject(new Error("Session title generation timed out"));
-        }, TITLE_TIMEOUT_MS);
-      }),
-    ]);
-  } catch (error) {
-    temporaryAgent.abort();
-    await runPromise.catch(() => {});
-    throw error;
-  } finally {
-    if (timeout) clearTimeout(timeout);
-  }
-
-  return getAssistantResult(temporaryAgent, historyLength);
 }
