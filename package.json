@@ -69,6 +69,7 @@
     "directories": {
       "output": "dist-electron"
     },
+    "afterPack": "build/after-pack.js",
     "files": [
       "electron/**/*",
       "server/**/*",
