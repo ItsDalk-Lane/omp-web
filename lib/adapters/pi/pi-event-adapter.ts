@@ -79,26 +79,29 @@ export function toKernelEventFromPiEvent(event: PiRuntimeEvent, context: PiEvent
       }, source, context.operationId);
     // omp 新增的运行时信号（pi 旧 SDK 没有）。这些事件暂无对应的 kernel 事件
     // 类型，统一映射成 native.diagnostic，但带上可读 message（而非泛泛的
-    // "Unmapped native event"），便于前端诊断面板区分。后续如需在 UI 里
-    // 展示 mode/goal/notice，可在此处升级为专用 kernel 事件。
-    case "ttsr_triggered":
+    // "Unmapped native event"），便于前端诊断面板区分。native.diagnostic 的
+    // payload 只有 nativeType + message 两个字段，额外上下文合并进 message。
+    // 后续如需在 UI 里展示 mode/goal/notice，可在此处升级为专用 kernel 事件。
+    case "ttsr_triggered": {
+      const ruleCount = Array.isArray(event.rules) ? event.rules.length : 0;
       return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
         nativeType,
-        message: "TTSR rule triggered",
-        rules: Array.isArray(event.rules) ? event.rules : [],
+        message: `TTSR rule triggered (${ruleCount} rule${ruleCount === 1 ? "" : "s"})`,
       }, source, context.operationId);
-    case "notice":
+    }
+    case "notice": {
+      const level = typeof event.level === "string" ? event.level : "info";
+      const text = typeof event.message === "string" ? event.message : "Agent notice";
+      const from = typeof event.source === "string" ? ` [${event.source}]` : "";
       return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
         nativeType,
-        message: typeof event.message === "string" ? event.message : "Agent notice",
-        level: typeof event.level === "string" ? event.level : "info",
-        noticeSource: typeof event.source === "string" ? event.source : undefined,
+        message: `${level}: ${text}${from}`,
       }, source, context.operationId);
+    }
     case "goal_updated":
       return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
         nativeType,
         message: "Agent goal updated",
-        goal: event.goal ?? null,
       }, source, context.operationId);
     case "todo_reminder":
       return createKernelEvent("native.diagnostic", context.taskId, context.runId, {
