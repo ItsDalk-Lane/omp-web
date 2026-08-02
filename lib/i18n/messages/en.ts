@@ -9,7 +9,6 @@ export const enLocale: LocalePlugin = {
     "common.close": "Close",
     "common.create": "Create",
     "common.language": "Language",
-    "common.models": "Models",
     "common.settings": "Settings",
     "common.advanced": "Advanced",
     "common.defaultWorkspaceDirectory": "Default workspace directory",

@@ -9,7 +9,6 @@ export const zhCNLocale: LocalePlugin = {
     "common.close": "关闭",
     "common.create": "创建",
     "common.language": "语言",
-    "common.models": "模型",
     "common.settings": "设置",
     "common.advanced": "高级",
     "common.defaultWorkspaceDirectory": "默认工作目录",

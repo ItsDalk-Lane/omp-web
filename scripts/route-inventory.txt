@@ -3,11 +3,6 @@ server/api/agent/[id]/events/route.ts
 server/api/agent/[id]/route.ts
 server/api/agent/new/route.ts
 server/api/agent/running/events/route.ts
-server/api/auth/all-providers/route.ts
-server/api/auth/api-key/[provider]/route.ts
-server/api/auth/login/[provider]/route.ts
-server/api/auth/logout/[provider]/route.ts
-server/api/auth/providers/route.ts
 server/api/capabilities/route.ts
 server/api/cwd/browse/route.ts
 server/api/cwd/mkdir/route.ts
@@ -23,8 +18,6 @@ server/api/git/status/route.ts
 server/api/home/route.ts
 server/api/kernel/backup/route.ts
 server/api/kernel/retention/route.ts
-server/api/models-config/route.ts
-server/api/models-config/test/route.ts
 server/api/models/route.ts
 server/api/project-trust/route.ts
 server/api/runtimes/route.ts

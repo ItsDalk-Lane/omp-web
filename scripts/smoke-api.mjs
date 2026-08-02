@@ -130,11 +130,11 @@ async function stopServer() {
 try {
   await waitForServer();
 
-  await check("55-route inventory points at current server modules", async () => {
+  await check("48-route inventory points at current server modules", async () => {
     const inventory = (await readFile(join(projectRoot, "scripts/route-inventory.txt"), "utf8"))
       .split("\n")
       .filter(Boolean);
-    assert.equal(inventory.length, 55);
+    assert.equal(inventory.length, 48);
     await Promise.all(inventory.map((routePath) => access(join(projectRoot, routePath))));
   });
 
@@ -212,12 +212,7 @@ try {
     assert.match(frame, /"type":"transport.connected"/);
   });
 
-  await check("SSE /api/auth/login/[provider]", async () => {
-    const frame = await readFirstSseFrame("/api/auth/login/__smoke_unknown__");
-    assert.match(frame, /"type":"error"/);
-  });
-
-  console.log(`SMOKE PASS ${passed} checks; 67 route modules present`);
+  console.log(`SMOKE PASS ${passed} checks; 48 route modules present`);
 } catch (error) {
   console.error(`SMOKE FAIL after ${passed} checks`);
   console.error(error);
