@@ -44,11 +44,14 @@ next-env.d.ts
 # electron
 /dist-electron/
 /logs/
+# bun 二进制由 CI/本地构建前下载（extraResources 打包用），不入库
+/vendor/bun/
 # build/ holds electron-builder resources (icon, generator), keep them tracked
 !/build/
 /build/*
 !/build/icon.png
 !/build/generate-icon.js
+!/build/after-pack.js
 
 # zcode session data
 /.zcode/

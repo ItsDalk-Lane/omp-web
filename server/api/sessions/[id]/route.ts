@@ -1,7 +1,7 @@
 import { ApiResponse } from "@/server/http";
 import { readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
-import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { SessionManager } from "@oh-my-pi/pi-coding-agent";
 import {
   resolveSessionPath,
   resolveSessionIdByPath,
@@ -125,14 +125,13 @@ export async function GET(
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const sm = SessionManager.open(filePath);
-    const entries = sm.getEntries() as never;
+    const sm = await SessionManager.open(filePath);
     const leafId = sm.getLeafId();
     const tree = projectTreeForResponse(sm.getTree());
     const searchParams = new URL(req.url).searchParams;
     const deferThinking = searchParams.has("deferThinking");
     const deferToolResultImages = searchParams.has("deferMedia");
-    const context = buildSessionContext(entries, leafId, { deferThinking, deferToolResultImages });
+    const context = await buildSessionContext(filePath, leafId, { deferThinking, deferToolResultImages });
 
     const header = sm.getHeader();
     let modified = header?.timestamp ?? new Date().toISOString();
@@ -186,8 +185,8 @@ export async function PATCH(
     if (!filePath) {
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
-    const sm = SessionManager.open(filePath);
-    sm.appendSessionInfo(name.trim());
+    const sm = await SessionManager.open(filePath);
+    await sm.setSessionName(name.trim(), "user");
     invalidateSessionListCache();
     return ApiResponse.json({ ok: true });
   } catch (error) {
@@ -267,15 +266,30 @@ export async function DELETE(
         try {
           const content = readFileSync(childPath, "utf8");
           const lines = content.split("\n");
-          const header = JSON.parse(lines[0]) as { type?: string; parentSession?: string };
+          // omp 17.2.4 在 session header 前加了一行 {"type":"title"}，找到真正
+          // 的 session 行再改写，避免错改 title 行或破坏文件结构。
+          let headerIndex = -1;
+          let header: { type?: string; parentSession?: string } | null = null;
+          for (let i = 0; i < lines.length; i++) {
+            const trimmed = lines[i].trimEnd();
+            if (!trimmed) continue;
+            try {
+              const parsed = JSON.parse(trimmed) as { type?: string; parentSession?: string };
+              if (parsed.type === "session") {
+                headerIndex = i;
+                header = parsed;
+                break;
+              }
+            } catch { /* keep scanning */ }
+          }
           if (
-            header.type === "session" &&
+            header &&
             header.parentSession &&
             sessionPathKey(header.parentSession) === targetPathKey
           ) {
             // Rewrite header with new parentSession
             header.parentSession = parentSessionPath;
-            lines[0] = JSON.stringify(header);
+            lines[headerIndex] = JSON.stringify(header);
             writeFileSync(childPath, lines.join("\n"));
           }
         } catch { /* skip malformed */ }

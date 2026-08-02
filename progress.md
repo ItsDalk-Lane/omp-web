@@ -750,3 +750,321 @@ __需求__：手动一项项填表单太慢，要求直接粘贴 `{"mcpServers":
 - [x] `npm ci` 按锁文件重建 1503 个包，两个依赖补丁正常应用；`package.json` 与 `package-lock.json` 无差异。重建后的 `node_modules` 约 1.2 GiB，“ 2”重名副本文件和目录均为 0。
 - [x] 清场后 `npm run check` 全绿：主测试 292/292、Pi 适配器 11/11，0 fail、0 skip、0 todo；`git diff --check` 通过。门禁复生的一份类型缓存已再次删除，A 类空目录、旧索引、`.next`、系统元数据和日志复查均为 0。
 - [!] `npm ci` 仍报告既有 peer/deprecation 告警和 7 项依赖漏洞（1 low、4 moderate、2 high）；未运行可能改变依赖树的 `npm audit fix`，详见 `BLOCKED.md`。
+
+## 内嵌 pi 扩展（去 npm 依赖与补丁机制）（2026-08-01）
+
+### 理解（任务 0，≤10 行）
+
+1. 目标：pi-mcp-adapter、pi-subagents 从 npm 依赖+patch-package 改为仓库内 extensions/ 自维护，用户可见功能逐字节不变。
+2. 顺序：任务 0 基线 → 任务 1 原样复制（diff -r 空＋指纹）→ 任务 2 接线/依赖/删 patches → 任务 3 正反验证与文档同步。
+3. 最大风险：findPackageRoot/resolveBundledExtensionDir 解析路径改动后静默失配，导致 MCP 状态或 /api/subagents/agents 坏掉。
+4. 防线：内嵌代码零改动（diff -r 空＋shasum 指纹前后一致），反向验证（改名目录必须报警且 mcpStatus 缺失）。
+5. 边界：只写 extensions/**、scripts/verify-bundled-extensions.mjs、白名单 7 个文件；测试、smoke、tsconfig、.github 只读。
+
+### 任务 0：基线核对（完成）
+
+- [x] `npm run check` 全绿：typecheck、lint 通过；主测试 292 pass / 0 fail / 0 skipped / 0 todo；pi-adapter 11 pass / 0 fail / 0 skipped / 0 todo。与任务书数字一致。
+- [x] `node scripts/smoke-api.mjs`：15/15 PASS，67 route modules。与任务书一致。
+- [x] 现状核对：node_modules/pi-mcp-adapter@2.13.0（无内层 node_modules）、pi-subagents@0.37.2（有内层 node_modules，内层 yaml 2.8.3）；patches/ 两补丁在（mcp 10 文件、subagents 12 文件：删 9 agents + package.json 精简 + 2 源码删命令注册）。
+- [x] 11 个白名单包当前版本与任务书一致；根 yaml 现为 2.9.0（其它消费者），pi-subagents 内层为 2.8.3。
+
+### 任务 1：内嵌代码（完成）
+
+- [x] rsync -a --exclude=node_modules 复制两包到 extensions/；两目录补 PROVENANCE.md（上游包名、2.13.0/0.37.2、MIT、原补丁摘要）。
+- [x] 验收 diff（此时 npm 依赖仍在）：
+  - `diff -r --exclude=node_modules --exclude=PROVENANCE.md node_modules/pi-mcp-adapter extensions/pi-mcp-adapter` → 无输出，exit=0
+  - `diff -r --exclude=node_modules --exclude=PROVENANCE.md node_modules/pi-subagents extensions/pi-subagents` → 无输出，exit=0
+- [x] 指纹基线 `find extensions -type f | sort | xargs shasum -a 256`：共 209 个文件，存档于 /tmp/ext-fingerprint-baseline.txt（任务 3 复核比对）；完整清单：
+```
+a368d6000e565e047fbd230b20bf4d4089b5cc23313a5d818266fe13f9722d7b  extensions/pi-mcp-adapter/CHANGELOG.md
+2d20dfacd9742706e564470dc77438608a1e54b0ed46959f080709389209093c  extensions/pi-mcp-adapter/LICENSE
+2899c3df73e90c841f71e5b54641657953f77d6cca6bf2b02a7b39a450a305ad  extensions/pi-mcp-adapter/PROVENANCE.md
+8c2729e1757b57ef480b9c6652e07f8c6d6bb71bf2840e040e33ff8786587dcb  extensions/pi-mcp-adapter/README.md
+e73c182626cd187a3ae83254d146875ca6c71c911c6cdbe74890003b8811784a  extensions/pi-mcp-adapter/abort.ts
+f68dc27c933e1cbbd6c411c2142db48048dd5e861de17cd596970736447b0724  extensions/pi-mcp-adapter/agent-dir.ts
+7d069dbfba3733453e4a7a6e340e767b95fddc10b01fa907b8582c1a85144e8e  extensions/pi-mcp-adapter/app-bridge.bundle.js
+34e053b3a425f13cd151091012158b9cfb98def26f092d63748bb409c65478d4  extensions/pi-mcp-adapter/banner.png
+17581cd5ba3d67bcaac2508d22a88346a8f8457864a2c37dd5ceb77e0549009b  extensions/pi-mcp-adapter/cli.js
+2778811eaedf62925bb2e75753c32764d14add0b2f7f9fbe13564fc7f94a7e8d  extensions/pi-mcp-adapter/commands.ts
+bfbc6fb9960a0b8aa151aadfa3a9499f83435b396080a85d9aff10adedd4af77  extensions/pi-mcp-adapter/config.ts
+fcc15906c716bafbda0c09769d06b6a7ec4e4d97661858f54490ae6af594a469  extensions/pi-mcp-adapter/consent-manager.ts
+86d12b7ac72492253a36fb8fb152816daea4909de2af1007e14688558f0ac50c  extensions/pi-mcp-adapter/direct-tools.ts
+891e385d20faa5b9f6c245d84272362a60f0888d5150240e8bce361f1d699a78  extensions/pi-mcp-adapter/elicitation-handler.ts
+2a01e57025f3dc2b18f1ec4179fbb1da6be7277a871215a9091c6e8b3005fc52  extensions/pi-mcp-adapter/error-signal.ts
+30f55692a20fc6275533523dd069d91d905f830f568fdfeeaaea7777fbcd3f7b  extensions/pi-mcp-adapter/errors.ts
+0bbc94fd4218426b227a499e8f245b3fccfacb4593a90855d8c9466a84c55779  extensions/pi-mcp-adapter/glimpse-ui.ts
+d03943145710e4dc865209ab40751e84dbd44539625eb4147458360a0312c51a  extensions/pi-mcp-adapter/host-html-template.ts
+42628535675e9c2b5659f3bdfda6081ba6f32a561a0b9ad2c0e04f9e5fe3f1ad  extensions/pi-mcp-adapter/index.ts
+5551a73b58bdce9f3178369f2ab6984d50771ac59b57156f0d5f0e5f468fb775  extensions/pi-mcp-adapter/init.ts
+803e2b00db7163a5df21599f629f8cafde08ac9ec55ef3d9667f62b5570a73c8  extensions/pi-mcp-adapter/lifecycle.ts
+f3235aaa6c1805242493ee99a12a2bf0907d9f1ef6d8e24c5ebb03b42b6396f7  extensions/pi-mcp-adapter/logger.ts
+ecd5205b52173c77f26485e47c23341f539f74f6f05a6b01a568077c534ec19b  extensions/pi-mcp-adapter/mcp-auth-flow.ts
+d668a408724b56e2be98a14e69707031c383c92396fba922922399021c7790fb  extensions/pi-mcp-adapter/mcp-auth.ts
+e3a1664e78f18d1ae41e9e64006d3d8379fe5d8d33ee3f9b897f05b55ec16723  extensions/pi-mcp-adapter/mcp-callback-server.ts
+7fe24974151d83991deffc3e0db38e05f852c5c73aa52e19f247b3225bd6c8e2  extensions/pi-mcp-adapter/mcp-oauth-provider.ts
+1080ad00796a5972cedce194d4110ac7b02ddbbde960c05efa2a0cd19a2302a1  extensions/pi-mcp-adapter/mcp-output-guard.ts
+e7a38775acd3d26bdd253c2b187ae8793127fbe2dac0f71cf4546b208ed760c2  extensions/pi-mcp-adapter/mcp-status.ts
+3e26954f0b53fdfc68ca8099d379644285291ee00ea5d369f985ebe55e51f9e2  extensions/pi-mcp-adapter/mcp-trace.ts
+219fe04f69747825de8047a84b21c4589ecef4f0d1183cb7a8fef6ca8d43e5df  extensions/pi-mcp-adapter/metadata-cache.ts
+feeb2b3fa689ecd1012bad580d27876980ebacfdd7b9f06166cc42c8d181c742  extensions/pi-mcp-adapter/npx-resolver.ts
+66c8714b2dda637cbf83638b7a7b0aa240a91b48370e0d3f8c92b00f7d78f793  extensions/pi-mcp-adapter/oauth-handler.ts
+cfce8efa88941b54b725b9744a381c5bca8f55b4030d7d1b766a567d439ca7a8  extensions/pi-mcp-adapter/onboarding-state.ts
+0a95a66efdd6480aa7aa83a2cd355d3a4629e0f078f14980d3fa7b74c758a4c3  extensions/pi-mcp-adapter/package.json
+503094faa97885e047e75b251c30764c6a334a86b7966b032d15d4debb3daf5b  extensions/pi-mcp-adapter/prompts.ts
+69f3580deec5c856f5ce666bee179ae5b45478add3934c7fce07d858e6cf5d20  extensions/pi-mcp-adapter/proxy-modes.ts
+a2d662195322731837dc0387f21993a956e26d9287de2f83d17c9cd1cc140177  extensions/pi-mcp-adapter/resource-tools.ts
+6883a091cc6ab2e7f3c2263456233af011cdc0cd03a92cb48802cab887928af4  extensions/pi-mcp-adapter/runtime-owner.ts
+a682a72afc6a02f5b4a5eb246cefa48323b5039b27ce98e318dd0eab20e53861  extensions/pi-mcp-adapter/sampling-handler.ts
+bd485c92043646111bd9ff849225670cc02993b09041aa4542c46a7d4ab23f6e  extensions/pi-mcp-adapter/server-manager.ts
+524811436bd2726b1afd95cd3715607984cf577c22eead791d0ceb30a6c2d2d4  extensions/pi-mcp-adapter/session-recovery.ts
+fbf696ca59d6402aeeadf785ce1f057a91fb4a92a32eb03d5d84cdd9b69ac574  extensions/pi-mcp-adapter/state.ts
+fd2302c022dbe6e4df58957e4e9fbea34ceb711da68f38755fac542fd638f4e5  extensions/pi-mcp-adapter/tool-metadata.ts
+7c59ac3538af7f5be82accdf7d17cef308184441e5711a330c98266e23157b50  extensions/pi-mcp-adapter/tool-registrar.ts
+c40069c30be7a7c9db33987e7bab6c54c36e86de7d5a41c5b2f6549ebe474414  extensions/pi-mcp-adapter/tool-result-renderer.ts
+73f44f5b4ff7474a6218afd48a29a4d8f797c05b47f033e1dac203fda0dab555  extensions/pi-mcp-adapter/types.ts
+9eaed47ffa75a8dc58d7083be4ffd2026327dda3ffd1fc8f4a8a7b295ff261db  extensions/pi-mcp-adapter/ui-resource-handler.ts
+8ced7a696e6b289d39a918407fcc738e2197d98b4f0b60dc94359f3ad220c838  extensions/pi-mcp-adapter/ui-server.ts
+ae58059d520ae8d80ba5a2369a6ee806465a154feded7aa59723b0e568f89f9a  extensions/pi-mcp-adapter/ui-session.ts
+2892161d3ac3efc2f4b757f667e64cd22edafe844763ada1cd70de03fdf77500  extensions/pi-mcp-adapter/ui-stream-types.ts
+7f9674c9742b56cc4654b05a6dd1c430267ca63cc1592cb41b3abb1104d70341  extensions/pi-mcp-adapter/utils.ts
+8b271942711989d1fe39d81a7b7e8e50fdb6c46732dcc252db371245cdb8e44e  extensions/pi-subagents/CHANGELOG.md
+efd1980cb5a19b6f6befb5714403eae3a76150674ce6bdfb769a1345d789a6e3  extensions/pi-subagents/PROVENANCE.md
+8bdbf298a1abd984e963729d002b602580995ba133fa2c623fefe87451a3d621  extensions/pi-subagents/README.md
+4beedf3087fc1054b50a35e9bd4601c64be71312124d86a180c64ef5a262cd9f  extensions/pi-subagents/index.ts
+cf44022dcfb45cb2c119fa06bf08ab78e43fbcc8a6f9708cd47aae5f5ab23747  extensions/pi-subagents/install.mjs
+186bc03c029090747e62e39274a64a18823bd6b7195dd51a38f316b99cb1284f  extensions/pi-subagents/package.json
+d1eab578f7e4094a3a4265acb288b914a3e1a8ca4c9b316c5e55bcbcb6c1342b  extensions/pi-subagents/prompts/gather-context-and-clarify.md
+4491517710a21defb578c8b29a8999498ed8317ec6862678ba19ba9e0a380bec  extensions/pi-subagents/prompts/parallel-cleanup.md
+cd9422e95de6853ee6e7b58cc42bf1583cee41659b161b3bfbd14344ce6353d5  extensions/pi-subagents/prompts/parallel-context-build.md
+381069b435e8ab84806f1b849bc2fef1422c7b0bc548fff6092b99c0278d2708  extensions/pi-subagents/prompts/parallel-handoff-plan.md
+7a279437a1ec4cfc442df321df7585afe0c41c0e96856bd0a02c558e6a95db19  extensions/pi-subagents/prompts/parallel-research.md
+f16e680b7378a5edecad1b1b17e0830b20f2679316b4ac27a29213a3c3f55337  extensions/pi-subagents/prompts/parallel-review.md
+189b2c61e9352f63a7a2139f20a925cf9be3a2b5d1ce7707380226cd1a156152  extensions/pi-subagents/prompts/review-loop.md
+ad22dafbc327e6f021523bed4bd7d9561ef5f02adf194b3d4d93843f91a70661  extensions/pi-subagents/skills/pi-subagents/SKILL.md
+0106db5308ae33976f7e38781b7d3805a7de46bb0efa8e4e0409b69182f81eb0  extensions/pi-subagents/skills/pi-subagents/references/constraints-and-recipes.md
+6c70534b136e329f7a54b4370abb3d175aaeff33fdeee7a9d237a16d84ec1b0d  extensions/pi-subagents/skills/pi-subagents/references/execution-controls.md
+6c953a15a564c03fc8bd1d39970c4d9e0b48066457559ff4254bdbd8b32a96fe  extensions/pi-subagents/skills/pi-subagents/references/management-authoring-rpc.md
+c0098365d55d6eea10128c1f92853760233965a8e24872c2ae501d09a7f569fc  extensions/pi-subagents/skills/pi-subagents/references/prompting-and-roles.md
+2124d213e242d6cf993cb9ccdeaa490bedb706013f24f86066e1247fe1119b7b  extensions/pi-subagents/src/agents/agent-management.ts
+ef4bc855b6512498fb7d763e95737b0ad259eaf40b01fe385b1c338fc28c3b9d  extensions/pi-subagents/src/agents/agent-memory.ts
+22b567ec03196e4f4007957a62ad5b2456154a471786442e24538a997090da0f  extensions/pi-subagents/src/agents/agent-scope.ts
+937862b01c6ef004708a30b72da85174d7d480511249a790106affd38ace1b8b  extensions/pi-subagents/src/agents/agent-selection.ts
+4b45574574779c4c7764906ad135f04b449c4b2d668a7814d2a26ada64fdb2eb  extensions/pi-subagents/src/agents/agent-serializer.ts
+ab8d6691f089512c7388c821a34bf7078644df1a4723e151f63db09f711c9765  extensions/pi-subagents/src/agents/agents.ts
+f17fdd8fd7af2b29e2ef26c8cbfd1fe51ea822216ad2f0b2d3d2ffc8981a9482  extensions/pi-subagents/src/agents/chain-serializer.ts
+c2dc7a489e48224c250c8bff2786c73460464570c786dc885f59258541840969  extensions/pi-subagents/src/agents/frontmatter.ts
+2b129705c14a5290ffe68d7e7ed984856d8692dfac3d2dccb77908944b6f590f  extensions/pi-subagents/src/agents/identity.ts
+3fdfecdc17d3dfbc690b5bba872ee1a6192a2726d0f0d05abaec353250d88106  extensions/pi-subagents/src/agents/proactive-skills.ts
+c468667d1a2cc47665eab8fe51e78a17fe98075afc396a23cc3b575ee8d0b59c  extensions/pi-subagents/src/agents/skills.ts
+622210a5fbe336dcc8185c1aad91d86255b528ada3ee829c635410244dc2740c  extensions/pi-subagents/src/api/background-work.ts
+ff65506811609f471832d58a1cf8836618a097d28c71e43eb1c07b335a3028b4  extensions/pi-subagents/src/api/capability-ceiling.ts
+e01b9f625b28a8c682c2fb87e92c227eee7b5b8c21fce6f46e1d4c329b6f31c7  extensions/pi-subagents/src/api/delegation.ts
+b0c89f952f1652c0888ea2d4cbe233fbab3489b8d7b4cc45e763f6991e48e259  extensions/pi-subagents/src/api/preflight.ts
+9eaf738a42302bfbae848830c2f85cc66e5f270ba00b4822eb1a5646cdc29b66  extensions/pi-subagents/src/extension/chain-validation.ts
+09f215d5affc2f9b7f185389cde2120ec1e4ef2422b026fa9eb02ddcb2247b12  extensions/pi-subagents/src/extension/config.ts
+4366340079ae17ca6926a7739962ed56c2471340665c3f49f25bed80be243657  extensions/pi-subagents/src/extension/control-notices.ts
+19dcfa5a696b9b6a62864d6bcdd211c07c4dba27267778e8f659df828de4f25d  extensions/pi-subagents/src/extension/doctor.ts
+8cfba3086dbb460c59c18ebbe7bd04f3020f457d3e7ed5c91dc53dbfa9c5aa08  extensions/pi-subagents/src/extension/fanout-child.ts
+4e91b83e6d83d174210073731291ad39ce67d98df81ffa52be897d4bb01fce5e  extensions/pi-subagents/src/extension/index.ts
+f6313ecddca0469c492262ec5e970b9fb9938ba7d1f52feb07d992d3b1773aa4  extensions/pi-subagents/src/extension/rpc.ts
+14558baf3ae22dec38df0fd22ef7c35288ad320a60a542d8cc8c43776673883c  extensions/pi-subagents/src/extension/schemas.ts
+b1ecb53128b0fd56a1c6ed2e677f1a8bbee049a84409b0cb4428f8283b342995  extensions/pi-subagents/src/extension/steering-notices.ts
+af1587c9d24e35336e3d5bd78db6a957838cf1273c258b7d687b3cb0b643a641  extensions/pi-subagents/src/extension/tool-description.ts
+ffb19b3a1970144298e40c9570d9598ec8cc6b0d684ccf4043cf03e445c7227b  extensions/pi-subagents/src/intercom/intercom-bridge.ts
+325db18a42abfe0465a70ad6c0bbb01179d05090f40071da1c819fc2f51fd8a8  extensions/pi-subagents/src/intercom/native-supervisor-channel.ts
+f450a8550c48ffb79c92e048b31a5038d6a9b2cc82f7ac41b9660bf2c28854d0  extensions/pi-subagents/src/intercom/result-intercom.ts
+962a7dd56bb4da06d8e57e16e2f93acdaa4799afcf8cadd7684f424c022b74a4  extensions/pi-subagents/src/profiles/profiles.ts
+a5b7226a51d06a8ee6e3481da531d69582982fc956a2629c54669e4e388bd5de  extensions/pi-subagents/src/runs/background/async-execution.ts
+a94d18448d44a87cc3c2a436c86217e3f57d187ff20c5daf90e42621727f3777  extensions/pi-subagents/src/runs/background/async-job-tracker.ts
+2086bf999998948ea76b76a2e2f03d2c19b7a22217aab305b17e1c3c69e6d111  extensions/pi-subagents/src/runs/background/async-resume.ts
+2b670746ef86b7939f78a1813f2ed06d425094e45695c34d49b27daa1bf4557d  extensions/pi-subagents/src/runs/background/async-status.ts
+cdd0e62fdb134c3a81f98c99b4b1374dfd0cf372358352827c26ee5128743914  extensions/pi-subagents/src/runs/background/auto-drain.ts
+a4e4c0ea1e0310197f2f9d1db4535196e3e6ad65eac0245d75704bae959989e8  extensions/pi-subagents/src/runs/background/chain-append.ts
+f88266e6e6fce0d0d60774b4e0b1589673a3152a0fd985c445b3b38e9670d69d  extensions/pi-subagents/src/runs/background/chain-root-attachment.ts
+a6935ae375623fcfcb167c178cac4032316dbd93e8edfd7c300bf91e798f5da0  extensions/pi-subagents/src/runs/background/completion-batcher.ts
+84364cbd973886ac072d304c761d8a28413d800589a652af1df1aedf50a6e5b3  extensions/pi-subagents/src/runs/background/completion-dedupe.ts
+1b93a66331330e6744ab0b8f904197b9a8ddf6ad5c9f84d2a3e9447f3d3aa656  extensions/pi-subagents/src/runs/background/control-channel.ts
+9ef10a9e5bd3e703127ebef1ebb97ed99b4e7199f53d0f3900122b61e8b20d20  extensions/pi-subagents/src/runs/background/fleet-view.ts
+e772d3f871fc68dcca2b2a84f9c4076b5f7a74078d900c84ceb32cdaad17a27d  extensions/pi-subagents/src/runs/background/notify.ts
+e4d8323ae801a303d1dcae6eb8235bee92ab98e7017a9e727ef4c5133ba2d1ab  extensions/pi-subagents/src/runs/background/parallel-groups.ts
+10abec79538053d39a1f3b8fc691aea37a49c918ab29737df549fd01b748a353  extensions/pi-subagents/src/runs/background/process-terminal.ts
+8e4134ba18d25120f277fe5e0f3ca42a133363bf8c60dabdd35bcc69e63a32d7  extensions/pi-subagents/src/runs/background/result-watcher.ts
+3593dfe4ed8e89fd00dce14b614ed0c6f19ea9979917c2af50accdc3919de2b4  extensions/pi-subagents/src/runs/background/run-id-resolver.ts
+9f5f4222831611d4df38aa54577164016c40b5539360b69ae61a6069a24fd215  extensions/pi-subagents/src/runs/background/run-status.ts
+38a43841d5bcdd260257be84c6113137266cd377aa6871fe8be1bbb48bd0e255  extensions/pi-subagents/src/runs/background/scheduled-runs.ts
+8a4f7bebb076296483307c6f12ab38ddb1e8ec96bd9a11d6d9d3c96276bb2ca3  extensions/pi-subagents/src/runs/background/stale-run-reconciler.ts
+fe5a275a7ca20946442e2f5a853a5cbdb6db9966b26568cce53b6752c17ebbbe  extensions/pi-subagents/src/runs/background/steering.ts
+6606844cf510708675b0b5db760e308e2060d59ea043b1faf4fdcc3bb7b4b39d  extensions/pi-subagents/src/runs/background/subagent-runner.ts
+92fcc254515f526980a827655c2eb4c74942c44affb532d1022248853b7c2ca8  extensions/pi-subagents/src/runs/background/subagent-wait.ts
+c0c60cf72bbe7beea845d3a4f802b8930af78b7932790cff5adcbf0dd545b6ba  extensions/pi-subagents/src/runs/background/top-level-async.ts
+fff0092c3f13cd094cb4cd7c33ad8b1c2d837d01c03635b182a8b94fabc40851  extensions/pi-subagents/src/runs/background/wait-config.ts
+b09bcff734a312b5948c38571bd2de9df0d5192228e119567a6ddca379347f47  extensions/pi-subagents/src/runs/background/wait-tool.ts
+617ea37656b183598219c96507b9521035251f7ccc45c36990e159e9351dd64a  extensions/pi-subagents/src/runs/foreground/async-steering-action.ts
+54bf531e1f1fad4a01b8acbfc81df2c840b5e251642760f7f64c40a0f60003ad  extensions/pi-subagents/src/runs/foreground/chain-clarify.ts
+6ddca26cfd3beaa3a88898a157979b11e5f55372aad42c5300b3862418ed2112  extensions/pi-subagents/src/runs/foreground/chain-execution.ts
+feda771ced7ab2f5c8714204172cae01979c57b5904576bddedf5c6399687319  extensions/pi-subagents/src/runs/foreground/execution.ts
+0aeba660f16bd5716c02fb85897962f885bc15fc65c33143aecb12324108a716  extensions/pi-subagents/src/runs/foreground/foreground-control.ts
+00cc26cd6b9d5142bbbc3c0484434fc64d15e5cad1530cce97321fc78feaf5f6  extensions/pi-subagents/src/runs/foreground/subagent-executor.ts
+e0bef3660a743cbed38b4d745447af79ef6cc2712cc1a230ec7f98579a4d2804  extensions/pi-subagents/src/runs/shared/acceptance.ts
+04651e86371ea1bb4afc8c395a1677467587cb4ec5f3663d0f7d8d6805fffc8d  extensions/pi-subagents/src/runs/shared/agent-contract.ts
+0fbe0f22b293e546d7cf98c65c25b81405a684e48c66df2f8d5cac3b2ea63fd2  extensions/pi-subagents/src/runs/shared/capability-ceiling.ts
+f7d8b03500c7c7f582673a70a7bc1a7d2fa562c64cb7d2705190663f2e843354  extensions/pi-subagents/src/runs/shared/chain-outputs.ts
+47bbfc663c2ec64225bf6165cd2ddc26f0ec4107f96c0afb76a8419b6991a383  extensions/pi-subagents/src/runs/shared/child-protocol.ts
+0b7b27a633ff1830d82facdb607f08f7aa77155c0731d3553197324ec62b306f  extensions/pi-subagents/src/runs/shared/completion-guard.ts
+baefa0ce44f200b0ba44ffb0009ffbbdfe5c6ccd368d72b0535a0b6cafe53e16  extensions/pi-subagents/src/runs/shared/context-mode.ts
+97ffe1d8e036753fd98094d912ea27b1212859a39ee39f7692081ebb60764f9b  extensions/pi-subagents/src/runs/shared/dynamic-fanout.ts
+f4db0d444ad932eb8290169f044c05304e945172df06dcf5fa2969d7eda763d2  extensions/pi-subagents/src/runs/shared/long-running-guard.ts
+381711f371ad8cf4134b639c39aa997039ef0b356b8849b18f3ce36c660ef2cb  extensions/pi-subagents/src/runs/shared/mcp-direct-tool-allowlist.ts
+25443691685958c1cb45003008a7a143f8cb695cfa19cb993cd717bdf1886a63  extensions/pi-subagents/src/runs/shared/model-fallback.ts
+cf5405d4145199b1e1c508e3756ae37ca3a24b4b140aed88770cc132158083ec  extensions/pi-subagents/src/runs/shared/model-scope.ts
+1096d6a6e2a00cd3fca57fa5838bacfc46a98a47e79a6aafdf1b7419b5fb536f  extensions/pi-subagents/src/runs/shared/nested-events.ts
+928b319259a6c20421b661c59ea7c038b338b1457f3d34adcb6d1944bfd67d71  extensions/pi-subagents/src/runs/shared/nested-path.ts
+3e44e328db94e1a55d18b08a7ae205ad7a2284caac708a4656890af0eeb18c44  extensions/pi-subagents/src/runs/shared/nested-render.ts
+54b9363a6fb7a34249e708e45967632d20086d4fc31a04037240b18061a0f236  extensions/pi-subagents/src/runs/shared/parallel-handoff.ts
+3ab2772140eac32c2a975b6fe72825ca1406302109dfd17b4018e32c52ec0eac  extensions/pi-subagents/src/runs/shared/parallel-utils.ts
+a16569b104a78d40fa837701e37a95aa55ea4a1cccf97dedb59125d404d9d7d6  extensions/pi-subagents/src/runs/shared/pi-args.ts
+3e01d5348f22d8e3758b4f14223b717a054d6a5dc45df00a9163ef362279766d  extensions/pi-subagents/src/runs/shared/pi-spawn.ts
+e30fad812350b0a734a3282ef49863b9f19da9c595f984652a77c51074d27235  extensions/pi-subagents/src/runs/shared/run-history.ts
+82b4089199e7240c3fa824bf600b7e09874aeaa235511d97b2583745f38a56a3  extensions/pi-subagents/src/runs/shared/session-lease.ts
+f2af95cd15e1fd021bff802812043704d5569c5eeed9a8f13741174654de4e08  extensions/pi-subagents/src/runs/shared/single-output.ts
+fbc12ffc3623444fd4f802a5dce3165924a2864c06a151c562d8de59e3a4a7f8  extensions/pi-subagents/src/runs/shared/spawn-budget.ts
+29e12122737fb4edeede39271674d78829aae56d40bb9f9ed96150448eafbd58  extensions/pi-subagents/src/runs/shared/structured-output.ts
+4581aaa8a776d88b325588418de5899665f65237788b1ed17f17aeabdbdc34c8  extensions/pi-subagents/src/runs/shared/subagent-control.ts
+a85db8445e3f1196105e86016f56181736d255d807b1520a579e5830d40084e7  extensions/pi-subagents/src/runs/shared/subagent-prompt-runtime.ts
+f8f291eeefd302ca8066d5d9c28f23176534b7c84856131c11c9d676808f675c  extensions/pi-subagents/src/runs/shared/task-intent.ts
+5530fb75bef43f2932ee0bc2a31a78b6a32dece2b2a844c2c9fa9bb5c9d54ce2  extensions/pi-subagents/src/runs/shared/tool-availability.ts
+df34d62144513d3844d2730637ced2b3f6461eb8fe364fc4034c956cec998441  extensions/pi-subagents/src/runs/shared/tool-budget.ts
+0d611d9d669ed6e8c31c316cde15a9fff3e64fe2111cb5086c73bd0060917083  extensions/pi-subagents/src/runs/shared/turn-budget.ts
+adb710c1f5b4a8ea70ddd90f693a5c216b7423651440291766c5938396932127  extensions/pi-subagents/src/runs/shared/workflow-graph.ts
+efb91ce6fd1cb52618dbdffaec7ff875d7377713bc4b8cd818db79fd9810c182  extensions/pi-subagents/src/runs/shared/worktree.ts
+aa204b4ed459abcf1d3f80a08f6d89ccca845a848778cea9bd1ed41638630bc1  extensions/pi-subagents/src/shared/accessible-dir.ts
+fa0f3afbd3a7c04eda52c760e0ba7c1817409071b25a5536a5badac65e332b6e  extensions/pi-subagents/src/shared/artifacts.ts
+54acea7566dd978b61dfea951884deec3048d02d4da106eee157caddc00a9c5f  extensions/pi-subagents/src/shared/atomic-json.ts
+a8d5505d8c6719f68e3823a444ead4d0efa1c16a8745c89bb5a8f671436e9e65  extensions/pi-subagents/src/shared/child-transcript.ts
+779473bbfc8d678d0d18045b13ee26112e695a390d8442a4310829374246f23d  extensions/pi-subagents/src/shared/file-coalescer.ts
+8fb199c4bd764e86364e3102405a878110fd19a06052c2786798003fa96b9eea  extensions/pi-subagents/src/shared/file-system-retry.ts
+ce98de6183f77cbc50c3cf9d4c169b7ae70d592f59f0310999fbff0430c95a62  extensions/pi-subagents/src/shared/fork-context.ts
+0ede9a645b2aa98b8eabaefb452012eef2e10bed79d927ece1718f1f0cd35474  extensions/pi-subagents/src/shared/formatters.ts
+b1a18d6447532d55bb681a9b6153ef0510e6dce50a10c437ed22af6411c8b839  extensions/pi-subagents/src/shared/jsonl-writer.ts
+5db8afb438f36a5484e5a2f9f6e1978ab4e3f3cea04d38c1122dbbf78295f61b  extensions/pi-subagents/src/shared/launch-contract.ts
+7d923871300af5ce8d269da4db7fb956e7f9b8c0668e8d3b55584d8be831f883  extensions/pi-subagents/src/shared/model-info.ts
+19cd314075b019a2d0a18ff46b4c1a11cc211dc5d52a3dca40cd8434dc992b14  extensions/pi-subagents/src/shared/post-exit-stdio-guard.ts
+856d15b4e1afba45e35d9c2fcd82c44403027535d38905629548e22a27803872  extensions/pi-subagents/src/shared/session-identity.ts
+d9ece89188bef1c2dea0d6f92623538d5915f3bb9aadd38acc5317efd6638df7  extensions/pi-subagents/src/shared/session-tokens.ts
+f2f178c6767559c13f612cc5cc455a8a3d3708e0f594448fa3b614b61ae2fde2  extensions/pi-subagents/src/shared/settings.ts
+0c8bb72be421361b1ce3f67b0f56098c88706aefb89666757192525389d0bbf3  extensions/pi-subagents/src/shared/status-format.ts
+00c42591eb78cac931dc0274f56ce7e2a4fb1db69760f7e65975a0b3f883f5b8  extensions/pi-subagents/src/shared/types.ts
+2a163cda0ffaab373f008dc67d5002997b93b1b885f48266a6f44d5af26eecbc  extensions/pi-subagents/src/shared/utils.ts
+ec7eccf4518631e27565ff459a3e6911d3043d4214a9fba57c8fda273a009457  extensions/pi-subagents/src/slash/delegation-adapters.ts
+a36297f52c984acf98298768262bd4c6ac2cc8194081a30bac6e0778d8cc20f0  extensions/pi-subagents/src/slash/delegation-json.ts
+255041811d1114878560be215eb3474ebcd8ffd64e32efc1a55fceb786efc557  extensions/pi-subagents/src/slash/delegation-request.ts
+f492081a36feed0fe84f5ea37250a2405dde4169708106d6399b8da0def2eb7d  extensions/pi-subagents/src/slash/prompt-template-bridge.ts
+6636a244c2518dcb32b0a7cb500dffff78b1e859d4fd06f49985d2be5c6daa0b  extensions/pi-subagents/src/slash/prompt-workflows.ts
+595841a54bc04452299470dba6fc8a37570db979f77bf3596b774c3716406f1c  extensions/pi-subagents/src/slash/selector.ts
+f66b78fb42ead52b099c7bf4e8559b0467d01a95ee01e35d174a3dc65e1c09e9  extensions/pi-subagents/src/slash/slash-bridge.ts
+c7ec5427b7cc4e3b7f7acaa68b3d7ef57ae41d3eabf46e5e45d6284dda975e65  extensions/pi-subagents/src/slash/slash-commands.ts
+b9792af6cc199c37d4f8defc97f65ed79fab8ecf80a1c5d83d444a65b4d588eb  extensions/pi-subagents/src/slash/slash-live-state.ts
+3e8e6e2853b7ae2e0096a3ef8bb7cf72b3ddb1d01d11321e3babf45c98987d68  extensions/pi-subagents/src/slash/subagents-admin.ts
+91d369a9f94da17c77d04b1b85e3301d03db119b7c790cc250a8ddfa13e1b5ba  extensions/pi-subagents/src/tui/fleet-status.ts
+d1154c9647fc48e48cfea9de5435720f77d18d12cf2293f08606036de8412f17  extensions/pi-subagents/src/tui/fleet-transcript.ts
+17517c32f556aef9ca436c8eabfe7b2457f746ddc0746fc531be9cb906739d25  extensions/pi-subagents/src/tui/fleet.ts
+92e226c5d014decb4dea78813fbb717f9dc9270382466c11dd014667143e80f9  extensions/pi-subagents/src/tui/render-helpers.ts
+384b41f6493c4bc1df36901530045feb26f67b9914a2c015de7d9e4ca98e15fe  extensions/pi-subagents/src/tui/render.ts
+a22ce8fc4b0689d9e60070b26aa92328fd51c8170cbb5c95efbface968ddbd94  extensions/pi-subagents/src/watchdog/change-signature.ts
+ce015a6226d63351540739f100a2a4deefb80ef335732b7cf717886e9814f08d  extensions/pi-subagents/src/watchdog/child-status.ts
+5b5237f17720a6941d7100df5a20c9ba0f3af5250290f9837c9102611abce514  extensions/pi-subagents/src/watchdog/emission-guard.ts
+d86ff2b4769af91d77d4d561930c85c0e5844d1b93013ce9cbaa8b568ad77381  extensions/pi-subagents/src/watchdog/lsp-diagnostics.ts
+395ba0e1a7c794396037cdee1c73186b22eba8b1cba380bd35e4978c09de5011  extensions/pi-subagents/src/watchdog/model-selection.ts
+d2a65d0faf67c46a4f7e7db7fe501f9d4a3e452d98bd07062f741e10364729cd  extensions/pi-subagents/src/watchdog/register-child.ts
+95ddeed8ce227267931d01053575a9b32e72581fcfb3e582ec84cc367af9e52c  extensions/pi-subagents/src/watchdog/register-main.ts
+ae7176f3b5640cfd331faaac68b3aa52c57eda289efaaa8e981b56e554d99129  extensions/pi-subagents/src/watchdog/render.ts
+42f2563bd96c681a7d1c90b1970d17720f9d6608517a49705a0aa5d512c0ce4d  extensions/pi-subagents/src/watchdog/review.ts
+fc724e2c1826d66faff40e3463983723cfb31219f685bdd02e1f87a742a39f92  extensions/pi-subagents/src/watchdog/runtime.ts
+016d2d9161c3d88e95dac405ce2b27443a66052b28fcda591d468dee1a441abd  extensions/pi-subagents/src/watchdog/settings.ts
+442a0abb62cbd69419539dd027cce9d67a04b875ef4a02552d998fb3f8a98a46  extensions/pi-subagents/src/watchdog/tool-actions.ts
+579271de1c9407d6579214d0749bfa854c3b4bd0c2bc98993a538125c61f4071  extensions/pi-subagents/src/watchdog/turn-delta.ts
+a871336318f1199426f38aa0d4893926ca3e78028232e7d8976182cfdd4b0fc2  extensions/pi-subagents/src/watchdog/types.ts
+22cf7d9178bbf6243e7eee13c7c5567c97d3cb793bb6a88d532537ae0e7f3e88  extensions/pi-subagents/src/watchdog/warning-format.ts
+```
+
+### 任务 2：接线与依赖（完成）
+
+- [x] `resolveBundledExtensionDir()` 改指仓库内 `extensions/<packageName>`：从 import.meta 模块位置向上定位包根，cwd 兜底；warn-不-fail 与 dedup 逻辑保留，缓存语义不变。
+- [x] `lib/subagents-config.ts` `findPackageRoot("pi-subagents")` 改指 `extensions/pi-subagents`（同样 import.meta 向上 + cwd 兜底）；移除不再使用的 createRequire。
+- [x] `lib/bundled/subagents.ts` 未动（resolvePiBinary 解析 @earendil-works/pi-coding-agent，SDK 本体保留，陷阱②未误伤）。
+- [x] package.json：删 pi-mcp-adapter/pi-subagents 依赖、patch-package、postinstall；11 个白名单包以确切版本进 dependencies；build.files 加 `extensions/**/*`；顶层 files 把失效的 `patches` 换成 `extensions`（patches/ 已删，属同一条改动，记在案）。
+- [x] 删 patches/ 整个目录；eslint.config.mjs ignores 加一行 `extensions/**`；`npm install` 更新 lockfile（removed 21 / added 1 / changed 1）。
+- [x] 验收：`npm ls pi-mcp-adapter pi-subagents patch-package` → `└── (empty)`；`cd extensions/pi-subagents && node -p "require('yaml/package.json').version"` → 2.8.3；根 yaml 现为 2.8.3，pi SDK 消费者自动嵌套 2.9.0（npm ls yaml 佐证）。
+- [x] `npm run check` 全绿：主测试 292 pass/0 fail/0 skipped + pi-adapter 11 pass/0 fail/0 skipped＝303 ≥ 303，skipped 0。
+
+### 任务 3：功能不变验证（完成）
+
+- [x] 新增 `scripts/verify-bundled-extensions.mjs`（仿 smoke-api 隔离起服，端口 30151/30152/30153），实跑输出：
+```
+  mcpStatus: version=1 servers=0
+PASS mcpStatus snapshot appears within 15s (adapter loaded)
+PASS GET /api/subagents/agents returns 200
+PASS server log has no bundled not-found warning
+  warning: [pi-web] bundled pi-mcp-adapter not found; MCP support disabled for new sessions
+PASS renamed adapter dir triggers not-found warning
+PASS mcpStatus stays missing while adapter dir is renamed
+  mcpStatus: version=1 servers=0
+PASS mcpStatus recovers after restoring the adapter dir
+PASS recovered server log has no bundled not-found warning
+VERIFY PASS 7 checks (positive + negative + recovery)
+```
+- [x] 反向验证红→绿：临时改名 extensions/pi-mcp-adapter → 日志出现 not found 警告且 mcpStatus 轮询 15s 始终缺失（红）；还原后 mcpStatus 恢复出现（绿）。改名期间未做其它事。
+- [x] `node scripts/smoke-api.mjs`：15/15 PASS，67 route modules。
+- [x] `npm run check` 全绿：主测试 292/0/0 + pi-adapter 11/0/0＝303 ≥ 303，skipped 0。
+- [x] 指纹复核：`find extensions -type f | sort | xargs shasum -a 256` 与任务 1 基线 diff 为空，209 文件逐字节一致（含改名/还原往返之后）。
+- [x] AGENTS.md 已同步：bundled 章节改为 vendored 描述、File Map 删 patches/ 加 extensions/、补丁相关表述已更新。
+
+### 白名单审计（git status 佐证）
+
+- M：AGENTS.md、eslint.config.mjs、lib/mcp-extension.ts、lib/subagents-config.ts、package.json、package-lock.json、progress.md（即 PROGRESS.md，大小写不敏感同一路径）
+- D：patches/pi-mcp-adapter+2.13.0.patch、patches/pi-subagents+0.37.2.patch（patches/ 整目录删除）
+- ??：extensions/、scripts/verify-bundled-extensions.mjs
+- 白名单外零改动；lib/bundled/subagents.ts 在白名单内但按陷阱②未动。
+- 注记：extensions/pi-subagents/agents 为空目录，Git 不跟踪空目录；listMarkdownFiles 对缺失目录返回空，全新克隆行为与现况一致。
+
+## 内嵌扩展死代码精简（2026-08-01）
+
+### 理解（任务 0，≤10 行）
+
+1. 目标：按任务 1 名单精确删除 extensions/ 下已查实零引用的文件，同步删 2 个 package.json 的对应字段，在用功能逐字节不变。
+2. 顺序：任务 0 基线核对 → 先单独提交上一任务已完成的内嵌扩展交付（否则 extensions/ 未跟踪，git status 无法呈现删除）→ 任务 1 删改 → 任务 2 三条门禁＋指纹 diff。
+3. 最大风险：误伤动态加载禁区（pi-args.ts 按绝对路径拼给子 pi 进程、async-execution.ts 按路径加载 runner、prompts/ 运行时按目录读、app-bridge.bundle.js 按路径 readFile）——名单外一律不碰。
+4. 让步顺序：功能不变 > 检查全绿 > 删得干净；多删一个即失败。
+5. 已发现任务书出入两处：名单逐项实为 8 个文件（书内三处写 9，删完文件数将是 201 非 200）；pi-subagents 的 bin 指向 install.mjs 但白名单只许删两个 exports 子路径，删后 bin 悬空。均写 BLOCKED.md。
+
+### 任务 0：基线核对（完成）
+
+- [x] `npm run check` 退出码 0：typecheck、lint 通过；主测试 292 pass / 0 fail / 0 skipped / 0 todo；pi-adapter 11 pass / 0 fail / 0 skipped / 0 todo；合计 303。与任务书一致。
+- [x] `node scripts/smoke-api.mjs` 退出码 0：`SMOKE PASS 15 checks; 67 route modules present`。与任务书一致。
+- [x] `node scripts/verify-bundled-extensions.mjs` 退出码 0：`VERIFY PASS 7 checks (positive + negative + recovery)`，含改名目录反向验证。与任务书一致。
+- [x] `find extensions -type f | wc -l` = 209，与任务书一致。
+- [x] 上一任务（内嵌 pi 扩展）四项任务已全部完成且有验收证据，但其交付一直未提交，extensions/ 处于未跟踪状态，本任务「git status 恰好 N 删＋4 改」的验收无从呈现。处置：先把该交付单独提交为 `3a53f76`（220 文件，含 patches/ 删除与 verify 脚本；白名单外的 `eslint.config 2.mjs` 未纳入、保持不动），本任务的删改留在工作区作为本任务交付。此为任务书未规定的插入步骤，理由如上；猜错代价：main 多一个保存已完成工作的提交。
+- [x] 提交后 `git status --short --branch`：`## main...origin/main [ahead 1]`，仅剩未跟踪的 `eslint.config 2.mjs`（实测与现役 eslint.config.mjs 内容不同，非字节副本，不动，记 BLOCKED.md）。
+- [x] 删除前指纹已存 `/tmp/pre-prune.txt`（209 行）。
+- [x] 8 个名单目标文件全部存在；`scripts/verify-bundled-extensions.mjs` 只验证适配器加载/缺失行为，不枚举文件清单，删名单文件不影响其断言。
+
+### 任务 1：按名单删除（完成）
+
+- [x] 删除前零引用抽查（rg 全仓，排除 node_modules/web/dist）：
+  - `oauth-handler.ts`/`onboarding-state.ts`：除自身与 adapter `package.json` 的 `files` 清单（npm 发布专用，本仓库按目录加载，惰性）外零引用。
+  - `render-helpers.ts`：全仓零引用；`selector.ts` 的 `fuzzyFilter` 确认导自 `@earendil-works/pi-tui`，与本案无关。
+  - `src/api/capability-ceiling.ts`/`src/api/preflight.ts`：代码引用全部指向 `src/runs/shared/capability-ceiling.ts`（保留）或文档；`pi-subagents/index.ts` 只 re-export `./src/extension/index.ts`；api 目录内无 `./preflight`/`./capability-ceiling` 相对导入。
+  - `cli.js`/`install.mjs`/`banner.png`：仅两个 `package.json` 的 bin/files 与 README 图片引用；无动态 `import()` 消费者。
+- [x] 删除 8 个名单文件（rm）：adapter 的 `oauth-handler.ts`、`onboarding-state.ts`、`cli.js`、`banner.png`；subagents 的 `src/tui/render-helpers.ts`、`src/api/capability-ceiling.ts`、`src/api/preflight.ts`、`install.mjs`。
+- [x] `extensions/pi-mcp-adapter/package.json` 只删 `"bin"` 字段；`extensions/pi-subagents/package.json` 的 exports 只删 `"./capability-ceiling"`、`"./preflight"` 两个子路径（其余字段逐字节未动，两文件 JSON 校验通过）。
+- [x] 两个 PROVENANCE.md 各追加一段删除记录（删了哪些、依据、已知残留）。
+- [x] 验收（2026-08-01 实跑）：`git status --short -- extensions/` 恰好 8 D＋4 M、无其它；全量 `git status --short` 额外只有本任务簿记 `M progress.md` 与白名单外既有散落文件 `?? "eslint.config 2.mjs"`；`find extensions -type f | wc -l` = **201**。
+- [!] 任务书三处写「9 个文件/200 计数/9 删」，但任务 1 名单逐项只有 8 个；按「只许删名单内文件，多删一个算失败」执行名单，实测为 8 删＋4 改、计数 201。出入证据与判断已写 BLOCKED.md 最上面。
+
+### 任务 2：门禁复跑与指纹核对（完成）
+
+- [x] `npm run check` 退出码 0（/tmp/post-check.log）：typecheck、lint 通过；主测试 `tests 292 / pass 292 / fail 0 / skipped 0`，pi-adapter `tests 11 / pass 11 / fail 0 / skipped 0`，合计 303 ≥ 303、skipped 0，与基线持平。
+- [x] `node scripts/smoke-api.mjs` 退出码 0：`SMOKE PASS 15 checks; 67 route modules present`（/tmp/post-smoke.log）。
+- [x] `node scripts/verify-bundled-extensions.mjs` 退出码 0：`VERIFY PASS 7 checks (positive + negative + recovery)`；反向阶段实测改名目录后日志告警 `[pi-web] bundled pi-mcp-adapter not found; MCP support disabled for new sessions` 且 mcpStatus 轮询 15s 始终缺失（红），还原后快照再现、日志无告警（绿）（/tmp/post-verify.log）。
+- [x] 指纹核对：`find extensions -type f | sort | xargs shasum -a 256 > /tmp/post-prune.txt`（201 行；基线 /tmp/pre-prune.txt 209 行）。`diff` 差异路径恰好 12 个＝8 个被删文件（仅 `<` 行：banner.png、cli.js、oauth-handler.ts、onboarding-state.ts、install.mjs、src/api/capability-ceiling.ts、src/api/preflight.ts、src/tui/render-helpers.ts）＋4 个被改文件（哈希对变化：两个 package.json、两个 PROVENANCE.md）；其余 197 个文件哈希一字不差。任务书预期「9 删＋4 改＝13」，实际 8＋4＝12，原因同上（名单实为 8 个）。
+- [x] 残留盘点：`src/tui/` 删后仍余 fleet-status/fleet-transcript/fleet/render 四个在用文件，未产生空目录；`agents/` 空目录依旧（Git 本就不跟踪空目录）；`pi-subagents/package.json` 的 `"bin"` 仍悬空指向已删 install.mjs（白名单只许删 exports 两个子路径，未动）；adapter `package.json` 的 `files` 清单仍列已删的 cli.js/oauth-handler.ts/onboarding-state.ts/banner.png（npm 发布专用、惰性，未动）；README/CHANGELOG 对 banner.png 与两个 API 子路径的提及按规矩保留。均录入 BLOCKED.md。

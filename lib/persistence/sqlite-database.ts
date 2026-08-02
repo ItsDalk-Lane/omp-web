@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, rmSync } from "fs";
 import { dirname } from "path";
-import { DatabaseSync } from "node:sqlite";
+import { type SqliteDatabase, SqliteDatabaseConstructor } from "./sqlite-driver";
 import { resolveKernelDatabasePath } from "./data-directory";
 import { migration001Initial } from "./migrations/001_initial";
 import { migration002TaskArtifactAttachmentMetadata } from "./migrations/002_task_artifact_attachment_metadata";
@@ -18,7 +18,7 @@ declare global {
   var __piWebKernelDb: KernelDatabase | undefined;
 }
 
-function applyMigrations(db: DatabaseSync): void {
+function applyMigrations(db: SqliteDatabase): void {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
@@ -63,13 +63,13 @@ function applyMigrations(db: DatabaseSync): void {
 export class KernelDatabase {
   private disposed = false;
   readonly path: string;
-  readonly connection: DatabaseSync;
+  readonly connection: SqliteDatabase;
   private transactionDepth = 0;
 
   constructor(path = resolveKernelDatabasePath()) {
     this.path = path;
     mkdirSync(dirname(path), { recursive: true });
-    this.connection = new DatabaseSync(path);
+    this.connection = new SqliteDatabaseConstructor(path);
     try {
       applyMigrations(this.connection);
     } catch (error) {

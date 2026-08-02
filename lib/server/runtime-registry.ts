@@ -34,7 +34,7 @@ async function ensurePiSessionByNativeId(
   if (!sessionFile) {
     throw new Error(`Session not found: ${sessionId}`);
   }
-  const cwd = cwdOverride ?? getSessionCwd(sessionFile) ?? process.cwd();
+  const cwd = cwdOverride ?? (await getSessionCwd(sessionFile)) ?? process.cwd();
   const { session } = await startRpcSession(sessionId, sessionFile, cwd, undefined, { taskId });
   return session;
 }

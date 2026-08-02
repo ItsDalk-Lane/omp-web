@@ -18,7 +18,6 @@ const DURABLE_EVENT_TYPES = new Set<KernelEvent["type"]>([
   "compaction.completed",
   "retry.started",
   "retry.completed",
-  "extension.failed",
   "artifact.registered",
   "artifact.updated",
   "artifact.archived",

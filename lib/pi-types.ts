@@ -1,10 +1,24 @@
+// 与 oh-my-pi (omp) SDK 对齐的本地结构化契约。
+// omp 的 AgentSession 表面与 pi 0.82.1 有多处不同：
+//   - Settings 取代 SettingsManager（settingsManager 仍作 legacy 别名，但本层统一用 Settings）
+//   - ModelRegistry 取代 modelRuntime，方法名 getAll/getAvailable/find
+//   - skills 直接挂在 session 上（session.skills），不再走 resourceLoader.getSkills()
+//   - agent.state.systemPrompt 是 string[]（omp AgentState）
+//   - 新增 getAvailableThinkingLevels()
+//   - fork() 返回 Promise<boolean>，原地改 sessionId
 import type {
   AgentSessionEvent,
   SessionManager,
-  SettingsManager,
-  SlashCommandInfo,
-  Theme,
-} from "@earendil-works/pi-coding-agent";
+  Settings,
+  ModelRegistry,
+  PromptTemplate,
+  Skill,
+} from "@oh-my-pi/pi-coding-agent";
+
+// omp 的 Model / Effort 类型经 @oh-my-pi/pi-catalog 透传，主 barrel 未直接
+// re-export。pi-web 在适配层只用最小子集（id/provider/thinking levels），这里
+// 定义本地结构化别名，避免强拉 pi-catalog 作为直接依赖。
+export type Effort = string;
 
 export interface ContextUsage {
   percent: number | null;
@@ -51,66 +65,20 @@ export interface SessionStatsInfo {
 interface PromptTemplateLike {
   name: string;
   description?: string;
-  sourceInfo: SlashCommandInfo["sourceInfo"];
+  sourceInfo?: unknown;
 }
 
 interface SkillLike {
   name: string;
   description?: string;
-  sourceInfo: SlashCommandInfo["sourceInfo"];
+  sourceInfo?: unknown;
 }
 
-interface ResourceLoaderLike {
-  getSkills(): { skills: SkillLike[] };
-}
-
-interface ExtensionRunnerLike {
-  getRegisteredCommands(): Array<{
-    invocationName: string;
-    description?: string;
-    sourceInfo: SlashCommandInfo["sourceInfo"];
-  }>;
-  setUIContext?(uiContext?: unknown, mode?: "tui" | "rpc" | "json" | "print"): void;
-}
-
-type DialogOptionsLike = {
-  signal?: AbortSignal;
-  timeout?: number;
-};
-
-type WidgetOptionsLike = {
-  placement?: "aboveEditor" | "belowEditor";
-};
-
-export interface ExtensionUiContextLike {
-  select(title: string, options: string[], opts?: DialogOptionsLike): Promise<string | undefined>;
-  confirm(title: string, message: string, opts?: DialogOptionsLike): Promise<boolean>;
-  input(title: string, placeholder?: string, opts?: DialogOptionsLike): Promise<string | undefined>;
-  editor(title: string, prefill?: string, opts?: DialogOptionsLike): Promise<string | undefined>;
-  notify(message: string, type?: "info" | "warning" | "error"): void;
-  onTerminalInput(): () => void;
-  setStatus(key: string, text: string | undefined): void;
-  setWorkingMessage(message?: string): void;
-  setWorkingVisible(visible: boolean): void;
-  setWorkingIndicator(options?: { frames?: string[]; intervalMs?: number }): void;
-  setHiddenThinkingLabel(label?: string): void;
-  setWidget(key: string, content: string[] | ((...args: never[]) => unknown) | undefined, options?: WidgetOptionsLike): void;
-  setFooter(factory: unknown): void;
-  setHeader(factory: unknown): void;
-  setTitle(title: string): void;
-  custom<T = unknown>(...args: unknown[]): Promise<T>;
-  pasteToEditor(text: string): void;
-  setEditorText(text: string): void;
-  getEditorText(): string;
-  addAutocompleteProvider(): void;
-  setEditorComponent(): void;
-  getEditorComponent(): undefined;
-  readonly theme: Theme;
-  getAllThemes(): unknown[];
-  getTheme(name: string): undefined;
-  setTheme(theme: unknown): { success: boolean; error?: string };
-  getToolsExpanded(): boolean;
-  setToolsExpanded(expanded: boolean): void;
+// omp AgentState.systemPrompt 是 string[]；其余字段在适配层按需读取。
+interface AgentStateLike {
+  systemPrompt: string[];
+  thinkingLevel?: string;
+  messages: Array<{ role: string; content: string | Array<{ type: string; text?: string }> }>;
 }
 
 export interface AgentSessionLike {
@@ -121,19 +89,14 @@ export interface AgentSessionLike {
   readonly autoCompactionEnabled: boolean;
   readonly autoRetryEnabled: boolean;
   readonly model: ModelLike | undefined;
-  readonly modelRuntime: {
-    getModel: (provider: string, modelId: string) => ModelLike | undefined;
-    refresh?: (options?: { allowNetwork?: boolean }) => Promise<unknown>;
-  };
+  readonly modelRegistry: ModelRegistry;
   readonly sessionManager: SessionManager;
-  readonly settingsManager: SettingsManager;
-  readonly agent: { state?: { systemPrompt?: string; thinkingLevel?: string } };
-  readonly extensionRunner: ExtensionRunnerLike;
+  readonly settings: Settings;
+  readonly agent: { state: AgentStateLike };
   readonly promptTemplates: readonly PromptTemplateLike[];
-  readonly resourceLoader: ResourceLoaderLike;
+  readonly skills: readonly SkillLike[];
 
-  readonly bindExtensions?: unknown;
-  reload(options?: { beforeSessionStart?: () => void | Promise<void> }): Promise<void>;
+  reload(): Promise<void>;
   subscribe(listener: (event: AgentSessionEvent) => void): () => void;
   prompt(text: string, options?: {
     images?: Array<{ type: "image"; data: string; mimeType: string }>;
@@ -146,9 +109,13 @@ export interface AgentSessionLike {
   readonly isBashRunning: boolean;
   setModel(model: ModelLike): Promise<void>;
   navigateTree(targetId: string, options?: { summarize?: boolean }): Promise<NavigateTreeResult>;
+  fork(): Promise<boolean>;
+  branch(entryId: string): Promise<{ selectedText?: string; cancelled: boolean }>;
   setThinkingLevel(level: string): void;
+  getAvailableThinkingLevels(): ReadonlyArray<Effort>;
   compact(customInstructions?: string): Promise<unknown>;
-  setSessionName(name: string): void;
+  setSessionName(name: string, source?: "auto" | "user"): Promise<boolean>;
+  generateTitle(firstMessage: string): Promise<string | null>;
   getSessionStats(): Omit<SessionStatsInfo, "sessionName">;
   getLastAssistantText(): string | undefined;
   setAutoCompactionEnabled(enabled: boolean): void;
@@ -156,12 +123,22 @@ export interface AgentSessionLike {
   steer(text: string, images?: Array<{ type: "image"; data: string; mimeType: string }>): Promise<void>;
   followUp(text: string, images?: Array<{ type: "image"; data: string; mimeType: string }>): Promise<void>;
   readonly pendingMessageCount: number;
-  getSteeringMessages(): readonly string[];
-  getFollowUpMessages(): readonly string[];
+  // omp 合并了 pi 的 getSteeringMessages()/getFollowUpMessages() 为单个方法。
+  getQueuedMessages(): { steering: readonly string[]; followUp: readonly string[] };
   clearQueue(): { steering: string[]; followUp: string[] };
   getAllTools(): ToolInfo[];
   getActiveToolNames(): string[];
-  setActiveToolsByName(names: string[]): void;
+  setActiveToolsByName(names: string[]): Promise<void>;
   abortCompaction(): void;
   getContextUsage(): ContextUsage | undefined;
 }
+
+// 导出 omp 类型别名，供调用方按需引用而无需重复 import SDK。
+export type {
+  AgentSessionEvent,
+  SessionManager,
+  Settings,
+  ModelRegistry,
+  PromptTemplate,
+  Skill,
+};

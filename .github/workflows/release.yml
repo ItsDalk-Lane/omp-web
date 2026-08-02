@@ -12,6 +12,13 @@ on:
 permissions:
   contents: write # upload installer + latest.yml to the Release
 
+# 打包产物需要一个能跑 omp 的 bun 运行时（pi-natives 是 Bun-only）。
+# 各 job 用 curl 从 oven-sh/bun Release 下载对应架构的二进制到 vendor/bun/，
+# electron-builder 的 extraResources 再把它拷进 Resources/bun-bin/。
+# 版本需 >= bin/runtime.js 的 MIN_BUN_VERSION（当前 1.2.0）。
+env:
+  BUN_VERSION: "1.3.14"
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -35,6 +42,16 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # 下载 Windows x64 的 bun 二进制到 vendor/bun/，供 extraResources 打包。
+      # zip 内部结构是 bun-windows-x64/bun.exe。
+      - name: Download bun for Windows x64
+        shell: bash
+        run: |
+          mkdir -p vendor/bun/win32-x64
+          curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-windows-x64.zip" -o /tmp/bun-win.zip
+          unzip -o /tmp/bun-win.zip -d /tmp/bun-win
+          mv /tmp/bun-win/bun-windows-x64/bun.exe vendor/bun/win32-x64/bun.exe
 
       # Pre-create the GitHub Release with auto-generated notes. electron-builder
       # spawns one GitHub publisher per artifact, and they race to create the
@@ -82,6 +99,21 @@ jobs:
           fi
 
       - run: npm ci
+
+      # universal DMG 需要同时打进 arm64 和 x64 两份 bun：arm64 runner 的 npm
+      # 只会装 darwin-arm64 的 per-platform 包，x64 必须额外下载，否则 universal
+      # 构建的 x64 切片缺 bun、Intel Mac 启动失败。zip 内部结构是
+      # bun-darwin-<arch>/bun。
+      - name: Download bun for macOS (arm64 + x64)
+        run: |
+          mkdir -p vendor/bun/darwin-arm64 vendor/bun/darwin-x64
+          curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-darwin-aarch64.zip" -o /tmp/bun-arm64.zip
+          unzip -o /tmp/bun-arm64.zip -d /tmp/bun-arm64
+          mv /tmp/bun-arm64/bun-darwin-aarch64/bun vendor/bun/darwin-arm64/bun
+          curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-darwin-x64.zip" -o /tmp/bun-x64.zip
+          unzip -o /tmp/bun-x64.zip -d /tmp/bun-x64
+          mv /tmp/bun-x64/bun-darwin-x64/bun vendor/bun/darwin-x64/bun
+          chmod +x vendor/bun/darwin-arm64/bun vendor/bun/darwin-x64/bun
 
       # Universal (arm64 + x64) DMG so both Apple Silicon and Intel Macs work.
       # The app is intentionally unsigned (identity: null in package.json):

@@ -9,7 +9,7 @@ import type {
   TaskId,
   WorkspaceContribution,
 } from "@/lib/kernel";
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "./sqlite-driver";
 import { parseJsonArray, parseJsonRecord, parseJsonValue, stringifyJson } from "./sqlite-helpers";
 
 type DescriptorRow = {
@@ -169,7 +169,7 @@ function mapContribution(row: ContributionRow): WorkspaceContribution {
 }
 
 export class SqliteCapabilityRepository implements CapabilityRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqliteDatabase) {}
 
   upsertDescriptor(descriptor: CapabilityDescriptor): CapabilityDescriptor {
     this.db.prepare(`

@@ -68,7 +68,7 @@ npm run dev
 - **Reference exact file lines**: select lines in File Viewer and use the toolbar button or `Ctrl/Cmd+I` to insert `@file:start-end` mentions into chat.
 - **Better Markdown rendering**: Mermaid diagrams support source/preview switching and zoom viewer; local markdown image links render directly from the file API.
 - **See session state clearly**: context usage, cost, compaction state, and system prompt details are visible from the top bar.
-- **Configure less from the terminal**: manage models, login/API keys, model tests, and skill switches from the web UI.
+- **Switch models per session**: choose from Pi's read-only model list without leaving the conversation.
 - **Track durable work**: sessions now reconcile into persistent Tasks/Runs with an event journal and artifact catalog that survive server restarts.
 
 ## Notes
@@ -77,7 +77,8 @@ npm run dev
 - **Task runtime database**: Pi Web stores durable task/run/artifact/event state in `PI_WEB_DATA_DIR`, or by default in `<PI_CODING_AGENT_DIR or ~/.pi/agent>/pi-web/kernel.sqlite`.
 - **LAN API token (optional)**: in production, set `PI_WEB_LAN_API_TOKEN` to require `Authorization: Bearer <token>` or `x-pi-web-token` on non-loopback API requests. The browser UI does not add either header, while the Vite development proxy reaches the API through loopback and bypasses this check. Treat the token as a direct-API/reverse-proxy control, not full LAN UI authentication.
 - **Session files**: files are stored as `~/.pi/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`.
-- **Model config**: the Models panel reads and writes `models.json` in the pi agent directory. Model lists and defaults come from pi's config.
+- **Model config and auth**: Pi Web reads model lists/defaults but no longer edits `models.json` or manages provider credentials. Use the Pi CLI for those tasks.
+- **oh-my-pi migration baseline**: phase 1 removed bundled MCP/subagents, plugin and skill management, the Pi extension runtime, and web model/auth management. Settings now contains only Advanced/Workspace.
 - **File access**: file browsing and preview are scoped to the selected project directory and working directories that appear in sessions.
 - **Git worktrees**: see [Worktrees in Pi Web](./docs/worktrees.md) for when the switcher appears, how new worktrees are created, and what removal does.
 - **Forks vs in-session branches**: Fork creates a new `.jsonl` file. "Edit from here" creates another branch inside the same session file.
@@ -157,15 +158,13 @@ server/
   index.ts           # standalone service entrypoint
   app.ts             # API and production static-file composition
   api-router.ts      # discovers server/api/**/route.ts modules
-  api/               # agent, task, config, file, auth, and maintenance routes
+  api/               # agent, task, settings, file, and maintenance routes
 components/
   AppShell.tsx        # main layout, URL state, top panels, file tabs
   SessionSidebar.tsx  # project selector, session tree, Explorer
   ChatWindow.tsx      # messages, SSE, image drag/drop, minimap
   ChatInput.tsx       # input bar, model/tools/thinking/compact/slash controls
   MessageView.tsx     # message, thinking, tool call/result rendering
-  ModelsConfig.tsx    # model and auth configuration panel
-  SkillsConfig.tsx    # skill management panel
   FileExplorer.tsx    # file tree
   FileViewer.tsx      # source, diff, image, audio, PDF, DOCX preview
 lib/

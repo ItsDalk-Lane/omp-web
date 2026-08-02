@@ -7,7 +7,7 @@ import {
   type StoredKernelEvent,
   type TaskId,
 } from "@/lib/kernel";
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "./sqlite-driver";
 import { parseJsonValue, stringifyJson } from "./sqlite-helpers";
 
 type EventRow = {
@@ -97,7 +97,7 @@ function buildWhere(taskOrRunClause: string, id: string, filters?: EventQueryFil
 }
 
 export class SqliteEventJournal implements EventJournal {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqliteDatabase) {}
 
   append(event: KernelEvent, durability: KernelEventDurability): StoredKernelEvent | null {
     try {

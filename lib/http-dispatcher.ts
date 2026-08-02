@@ -59,6 +59,14 @@ export function configureHttpDispatcher(
 ): void {
   if (dispatcherGlobal.__piWebHttpDispatcherConfigured) return;
 
+  // bun 的原生 fetch 不走 undici dispatcher——EnvHttpProxyAgent 在 bun 下对全局
+  // fetch 无效。bun 的代理配置改由 BUN_HTTP_PROXY 环境变量或 bunfig.toml 负责。
+  // Node 运行时下仍需要 undici 的代理感知 dispatcher。
+  if (typeof globalThis.Bun !== "undefined") {
+    dispatcherGlobal.__piWebHttpDispatcherConfigured = true;
+    return;
+  }
+
   const normalizedTimeoutMs = parseHttpIdleTimeoutMs(timeoutMs);
   if (normalizedTimeoutMs === undefined) {
     throw new Error(`Invalid HTTP idle timeout: ${String(timeoutMs)}`);

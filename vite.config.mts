@@ -18,7 +18,7 @@ function readVersion(packagePath: string): string {
 const appVersion = readVersion(resolve(projectRoot, "package.json"));
 const piVersion = readVersion(resolve(
   projectRoot,
-  "node_modules/@earendil-works/pi-coding-agent/package.json",
+  "node_modules/@oh-my-pi/pi-coding-agent/package.json",
 ));
 
 export default defineConfig({

@@ -5,7 +5,9 @@ export function applyEmptySystemPromptPatch(session: AgentSessionLike, enabled: 
   if (!enabled) return;
   const capabilities = probePiCapabilities(session);
   if (capabilities.supportsMutableSystemPromptState && session.agent.state) {
-    session.agent.state.systemPrompt = "";
+    // omp 的 AgentState.systemPrompt 是 string[]（pi 0.82.1 是 string）。
+    // 清空系统提示 = 空数组。
+    session.agent.state.systemPrompt = [];
   }
 }
 

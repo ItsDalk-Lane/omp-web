@@ -1,6 +1,12 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+// omp 的 pi-natives 依赖 Bun 专属 API，服务端必须在 bun 下运行；
+// vite 仍是 Node 工具链，开发期 dev 脚本本身也跑在 Node 上。
+const { resolveBun } = require("../bin/runtime");
 
 const { values } = parseArgs({
   options: {
@@ -61,7 +67,7 @@ function shutdown(exitCode = 0) {
   finishIfStopped();
 }
 
-const server = start(process.execPath, [serverLauncher], {
+const server = start(resolveBun().path, [serverLauncher], {
   ...process.env,
   PI_WEB_HOSTNAME: "127.0.0.1",
   PI_WEB_PORT: String(apiPort),

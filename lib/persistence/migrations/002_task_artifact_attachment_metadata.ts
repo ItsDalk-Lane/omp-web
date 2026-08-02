@@ -1,8 +1,8 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "../sqlite-driver";
 
 type TableInfoRow = { name: string };
 
-function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
+function hasColumn(db: SqliteDatabase, table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as TableInfoRow[];
   return rows.some((row) => row.name === column);
 }
@@ -10,7 +10,7 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
 export const migration002TaskArtifactAttachmentMetadata = {
   version: 2,
   description: "Task artifact attachment metadata",
-  apply(db: DatabaseSync): void {
+  apply(db: SqliteDatabase): void {
     if (!hasColumn(db, "task_artifacts", "status")) {
       db.exec("ALTER TABLE task_artifacts ADD COLUMN status TEXT");
       db.exec("UPDATE task_artifacts SET status = 'ready' WHERE status IS NULL");

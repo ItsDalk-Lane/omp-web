@@ -1,9 +1,9 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "../sqlite-driver";
 
 export const migration003CapabilityPolicyEvaluationWorkspace = {
   version: 3,
   description: "Capability registry, policy approvals, evidence and workspace contributions",
-  apply(db: DatabaseSync): void {
+  apply(db: SqliteDatabase): void {
     db.exec(`
       CREATE TABLE IF NOT EXISTS capability_descriptors (
         id TEXT PRIMARY KEY,

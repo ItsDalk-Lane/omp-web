@@ -1,5 +1,3 @@
-import type { ExtensionUiResponse } from "./interactions";
-
 export type RuntimeCommand =
   | PromptCommand
   | AbortCommand
@@ -21,12 +19,9 @@ export type RuntimeCommand =
   | SetToolsCommand
   | ReloadCommand
   | AbortCompactionCommand
-  | ExtensionUiResponseCommand
-  | ExtensionUiInputCommand
   | SetAutoRetryCommand
   | BashCommand
-  | AbortBashCommand
-  | McpActionCommand;
+  | AbortBashCommand;
 
 export type BootstrapCommand = EnsureSessionCommand;
 export type NewSessionCommand = RuntimeCommand | BootstrapCommand;
@@ -62,12 +57,9 @@ export interface GetCommandsCommand { type: "get_commands" }
 export interface SetToolsCommand { type: "set_tools"; toolNames: string[] }
 export interface ReloadCommand { type: "reload" }
 export interface AbortCompactionCommand { type: "abort_compaction" }
-export type ExtensionUiResponseCommand = ExtensionUiResponse;
-export interface ExtensionUiInputCommand { type: "extension_ui_input"; id: string; data: string }
 export interface SetAutoRetryCommand { type: "set_auto_retry"; enabled: boolean }
 export interface BashCommand { type: "bash"; command: string; excludeFromContext?: boolean }
 export interface AbortBashCommand { type: "abort_bash" }
-export interface McpActionCommand { type: "mcp_action"; action: "reconnect" | "auth" | "logout"; server?: string }
 export interface EnsureSessionCommand { type: "ensure_session" }
 
 export type RuntimeCommandResultMap = {
@@ -80,8 +72,6 @@ export type RuntimeCommandResultMap = {
     isCompacting?: boolean;
     thinkingLevel?: string;
     contextUsage?: { percent: number | null; contextWindow: number; tokens: number | null } | null;
-    extensionStatuses?: Array<{ key: string; text: string }>;
-    extensionWidgets?: Array<{ key: string; lines: string[]; placement: "aboveEditor" | "belowEditor" }>;
     queuedMessages?: { steering?: string[]; followUp?: string[] } | null;
   };
   set_model: { id: string; provider: string };
@@ -101,12 +91,9 @@ export type RuntimeCommandResultMap = {
   set_tools: null;
   reload: { success: true };
   abort_compaction: null;
-  extension_ui_response: null;
-  extension_ui_input: null;
   set_auto_retry: null;
   bash: Record<string, unknown> | null;
   abort_bash: null;
-  mcp_action: { ok: boolean; message?: string; started?: boolean };
 };
 
 export type RuntimeCommandResult<C extends RuntimeCommand> = RuntimeCommandResultMap[C["type"]];
@@ -188,15 +175,6 @@ export function parseRuntimeCommand(input: unknown): ParseSuccess<RuntimeCommand
     case "set_tools":
       if (!Array.isArray(input.toolNames) || input.toolNames.some((item) => !isString(item))) return fail("set_tools.toolNames must be a string array");
       return { ok: true, value: { type, toolNames: [...input.toolNames] } };
-    case "extension_ui_response":
-      if (!isString(input.id)) return fail("extension_ui_response.id is required");
-      if (isString(input.value)) return { ok: true, value: { type, id: input.id, value: input.value } };
-      if (isBoolean(input.confirmed)) return { ok: true, value: { type, id: input.id, confirmed: input.confirmed } };
-      if (input.cancelled === true) return { ok: true, value: { type, id: input.id, cancelled: true } };
-      return fail("extension_ui_response requires value, confirmed, or cancelled");
-    case "extension_ui_input":
-      if (!isString(input.id) || !isString(input.data)) return fail("extension_ui_input.id and extension_ui_input.data are required");
-      return { ok: true, value: { type, id: input.id, data: input.data } };
     case "set_auto_retry":
       if (!isBoolean(input.enabled)) return fail("set_auto_retry.enabled is required");
       return { ok: true, value: { type, enabled: input.enabled } };
@@ -204,10 +182,6 @@ export function parseRuntimeCommand(input: unknown): ParseSuccess<RuntimeCommand
       if (!isString(input.command)) return fail("bash.command is required");
       if (input.excludeFromContext !== undefined && !isBoolean(input.excludeFromContext)) return fail("bash.excludeFromContext must be boolean");
       return { ok: true, value: { type, command: input.command, excludeFromContext: input.excludeFromContext } };
-    case "mcp_action":
-      if (input.action !== "reconnect" && input.action !== "auth" && input.action !== "logout") return fail("mcp_action.action must be reconnect, auth, or logout");
-      if (input.server !== undefined && !isString(input.server)) return fail("mcp_action.server must be a string");
-      return { ok: true, value: { type, action: input.action, server: input.server } };
     default:
       return fail(`Unsupported command: ${type}`);
   }

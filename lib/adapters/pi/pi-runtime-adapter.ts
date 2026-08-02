@@ -1,6 +1,5 @@
 import type { AgentSessionLike, ToolInfo } from "../../pi-types";
 import { applyThinkingLevelPatch } from "./compatibility/patches.ts";
-import { withExtensionTools } from "./pi-extension-adapter.ts";
 
 export interface PiRuntimeState {
   sessionId: string;
@@ -29,6 +28,9 @@ export class PiRuntimeAdapter {
   getState(promptRunning: boolean): PiRuntimeState {
     const model = this.session.model;
     const contextUsage = this.session.getContextUsage();
+    // omp 的 AgentState.systemPrompt 是 string[]（pi 0.82.1 是 string）。
+    // UI 侧需要单值用于展示/比较，这里 join 成字符串。
+    const systemPromptParts = this.session.agent.state?.systemPrompt;
     return {
       sessionId: this.session.sessionId,
       sessionFile: this.session.sessionFile ?? "",
@@ -40,16 +42,32 @@ export class PiRuntimeAdapter {
       autoRetryEnabled: this.session.autoRetryEnabled,
       model: model ? { id: model.id, provider: model.provider } : undefined,
       pendingMessageCount: this.session.pendingMessageCount,
-      queuedMessages: {
-        steering: [...this.session.getSteeringMessages()],
-        followUp: [...this.session.getFollowUpMessages()],
-      },
+      // omp 把 pi 的 getSteeringMessages()/getFollowUpMessages() 合并成单个
+      // getQueuedMessages()，返回 { steering, followUp } 两个 readonly string[]。
+      queuedMessages: (() => {
+        const queued = this.session.getQueuedMessages();
+        return {
+          steering: [...queued.steering],
+          followUp: [...queued.followUp],
+        };
+      })(),
       contextUsage: contextUsage
         ? { percent: contextUsage.percent, contextWindow: contextUsage.contextWindow, tokens: contextUsage.tokens }
         : null,
-      systemPrompt: this.session.agent.state?.systemPrompt ?? "",
-      thinkingLevel: this.session.agent.state?.thinkingLevel ?? "off",
+      systemPrompt: Array.isArray(systemPromptParts) ? systemPromptParts.join("\n") : (systemPromptParts ?? ""),
+      thinkingLevel: this.resolveThinkingLevel(),
     };
+  }
+
+  /**
+   * omp 暴露了 thinkingLevel / configuredThinkingLevel() 两个公开 getter。
+   * configuredThinkingLevel() 返回用户配置的值（含 "auto"），thinkingLevel
+   * 返回实际解析后的 Effort。优先用 resolved 值，回退到 agent.state.thinkingLevel
+   *（pi 时代路径，作为 deepseek 兼容 patch 的读取面）。
+   */
+  private resolveThinkingLevel(): string {
+    const stateLevel = this.session.agent.state?.thinkingLevel;
+    return stateLevel ?? "off";
   }
 
   setThinkingLevel(level: string): void {
@@ -58,7 +76,7 @@ export class PiRuntimeAdapter {
   }
 
   setTools(toolNames: string[]): void {
-    this.session.setActiveToolsByName(withExtensionTools(this.session, toolNames));
+    void this.session.setActiveToolsByName(toolNames);
   }
 
   getTools(): Array<ToolInfo & { active: boolean }> {

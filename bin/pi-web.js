@@ -1,13 +1,9 @@
 #!/usr/bin/env node
 "use strict";
 
-const { getUnsupportedNodeVersionMessage, isNodeVersionSupported } = require("./node-version");
-
-if (!isNodeVersionSupported(process.versions.node)) {
-  console.error(getUnsupportedNodeVersionMessage(process.versions.node));
-  process.exit(1);
-}
-
+// 注意：本入口仍是 Node 脚本（shebang 与 npx 兼容）。它只负责解析参数、
+// 探测 bun，然后用 bun 启动服务端——omp 必须在 bun 下运行。
+const { resolveBun } = require("./runtime");
 const { spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
@@ -31,8 +27,9 @@ if (!loopbackHostnames.has(hostname)) {
   );
 }
 
-// 直接用当前 Node 进程启动独立服务，兼容 npx 与含空格路径。
-const child = spawn(process.execPath, [serverLauncher], {
+// omp 的 pi-natives 依赖 Bun 专属 API，服务端必须在 bun 下运行。
+const { path: bunPath } = resolveBun();
+const child = spawn(bunPath, [serverLauncher], {
   cwd: pkgDir,
   stdio: ["inherit", "pipe", "inherit"],
   env: {

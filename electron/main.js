@@ -19,6 +19,7 @@ const {
   readWindowState,
 } = require("./lib/window-state.cjs");
 const { shouldSendCompletionNotification } = require("./lib/notification.cjs");
+const { resolveBun } = require("../bin/runtime");
 
 const PORT = process.env.PI_WEB_PORT || "30141";
 const HOSTNAME = "127.0.0.1";
@@ -101,14 +102,33 @@ function startServerProcess() {
 
   log(`Starting server on ${HOSTNAME}:${PORT}...`);
 
-  serverProcess = spawn(process.execPath, [serverLauncher], {
+  // omp 的 pi-natives 依赖 Bun 专属 API，服务端必须在 bun 下运行。
+  // 打包产物把对应架构的 bun 二进制放进了 Resources/bun-bin/<arch>/，
+  // 这里通过 PI_WEB_BUN_BIN 指向它；resolveBun() 会优先读这个变量。
+  // 开发期（未打包）该变量为空，回落到 PATH 中的 bun。
+  if (app.isPackaged) {
+    const bunExe = process.platform === "win32" ? "bun.exe" : "bun";
+    process.env.PI_WEB_BUN_BIN = path.join(
+      process.resourcesPath, "bun-bin", process.arch, bunExe,
+    );
+  }
+
+  let bunPath;
+  try {
+    ({ path: bunPath } = resolveBun());
+  } catch (err) {
+    log(`Failed to resolve bun: ${err.message}`);
+    serverProcessExited = true;
+    return;
+  }
+  log(`Using bun at: ${bunPath}`);
+
+  serverProcess = spawn(bunPath, [serverLauncher], {
     // 打包产物使用 asar=false，服务端从应用根目录读取静态资源和配置。
     cwd: pkgDir,
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
-      // 打包后当前可执行文件是 Electron，本开关让子进程按普通 Node 运行。
-      ELECTRON_RUN_AS_NODE: "1",
       PI_WEB_PORT: String(PORT),
       PI_WEB_HOSTNAME: HOSTNAME,
       PI_WEB_NO_OPEN: "1",

@@ -6,7 +6,7 @@ import type {
   UpdateTaskArtifactAttachmentInput,
 } from "@/lib/application/ports/artifact-repository";
 import type { Artifact, ArtifactId } from "@/lib/kernel";
-import type { DatabaseSync } from "node:sqlite";
+import type { SqliteDatabase } from "./sqlite-driver";
 import { parseJsonValue, stringifyJson } from "./sqlite-helpers";
 
 type ArtifactRow = {
@@ -70,7 +70,7 @@ function mapTaskArtifact(row: TaskArtifactRow): TaskArtifactRecord | null {
 }
 
 export class SqliteArtifactRepository implements ArtifactRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqliteDatabase) {}
 
   getById(id: ArtifactId): Artifact | null {
     const row = this.db.prepare("SELECT id, type, title, media_type, version, status, representations_json, provenance_json, metadata_json, created_at, updated_at FROM artifacts WHERE id = ?").get(id) as ArtifactRow | undefined;
