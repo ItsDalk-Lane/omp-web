@@ -130,11 +130,11 @@ async function stopServer() {
 try {
   await waitForServer();
 
-  await check("60-route inventory points at current server modules", async () => {
+  await check("55-route inventory points at current server modules", async () => {
     const inventory = (await readFile(join(projectRoot, "scripts/route-inventory.txt"), "utf8"))
       .split("\n")
       .filter(Boolean);
-    assert.equal(inventory.length, 60);
+    assert.equal(inventory.length, 55);
     await Promise.all(inventory.map((routePath) => access(join(projectRoot, routePath))));
   });
 
@@ -157,11 +157,6 @@ try {
     const body = await requestJson(`/api/models?cwd=${cwdQuery}`);
     assert.equal(typeof body.models, "object");
     assert.ok(Array.isArray(body.modelList));
-  });
-
-  await check("GET /api/skills", async () => {
-    const body = await requestJson(`/api/skills?cwd=${cwdQuery}`);
-    assert.ok(Array.isArray(body.skills));
   });
 
   await check("GET /api/files path", async () => {

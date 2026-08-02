@@ -36,11 +36,6 @@ server/api/sessions/[id]/route.ts
 server/api/sessions/[id]/state/route.ts
 server/api/sessions/route.ts
 server/api/settings/route.ts
-server/api/skills/check/route.ts
-server/api/skills/install/route.ts
-server/api/skills/route.ts
-server/api/skills/search/route.ts
-server/api/skills/update/route.ts
 server/api/tasks/[id]/approvals/[approvalId]/route.ts
 server/api/tasks/[id]/approvals/route.ts
 server/api/tasks/[id]/artifacts/[artifactId]/route.ts
