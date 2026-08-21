@@ -131,7 +131,7 @@ export function AppShell() {
   const [sessionKey, setSessionKey] = useState(0);
   const [explorerRefreshKey, setExplorerRefreshKey] = useState(0);
   const [workspaceConfigOpen, setWorkspaceConfigOpen] = useState(false);
-  const [workspaceConfigInitialTab, setWorkspaceConfigInitialTab] = useState<"workspace" | "tools">("workspace");
+  const [workspaceConfigInitialTab, setWorkspaceConfigInitialTab] = useState<"workspace" | "tools" | "providers">("workspace");
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -162,6 +162,17 @@ export function AppShell() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, [settingsMenuOpen]);
+  // Listen for global requests to jump straight to the Providers tab — used
+  // by the empty-state CTA in ModelSelector when no providers are configured.
+  useEffect(() => {
+    const openProvidersTab = () => {
+      setWorkspaceConfigInitialTab("providers");
+      setWorkspaceConfigOpen(true);
+      setSettingsMenuOpen(false);
+    };
+    window.addEventListener("pi-web:open-providers-tab", openProvidersTab);
+    return () => window.removeEventListener("pi-web:open-providers-tab", openProvidersTab);
+  }, []);
   const chatInputRef = useRef<ChatInputHandle | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const languageBtnRef = useRef<HTMLButtonElement>(null);

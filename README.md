@@ -73,7 +73,7 @@ npm run dev
 
 ## First-time provider setup
 
-Pi Web has no built-in provider login or API-key management. Configure credentials once via the **omp CLI** (`omp` command, bundled in `@oh-my-pi/pi-coding-agent`), which writes to `~/.omp/agent/`:
+For **OAuth-based** providers (Anthropic / OpenAI / Google), use the **omp CLI** (`omp` command, bundled in `@oh-my-pi/pi-coding-agent`), which writes to `~/.omp/agent/`:
 
 ```bash
 # Log in to a provider (opens browser / prompts for key)
@@ -83,6 +83,8 @@ omp login
 # ~/.omp/agent/models.yml
 ```
 
+For **custom API-key providers** (OpenAI-compatible endpoints, Anthropic proxy, Google Gemini API key, local Ollama / vLLM, etc.), open **Settings → Advanced → Providers** in the web UI to add the provider, base URL, and API key without leaving the browser. The key is stored in `~/.omp/agent/agent.db` (encrypted at rest by the OS) and is never echoed back — only a masked form is shown after saving.
+
 Pi Web reads this directory at startup. After setup, new sessions can pick the configured provider/model from the chat input's model selector.
 
 ## Notes
@@ -91,7 +93,7 @@ Pi Web reads this directory at startup. After setup, new sessions can pick the c
 - **Task runtime database**: Pi Web stores durable task/run/artifact/event state in `PI_WEB_DATA_DIR`, or by default in `<PI_CODING_AGENT_DIR or ~/.omp/agent>/pi-web/kernel.sqlite`.
 - **LAN API token (optional)**: in production, set `PI_WEB_LAN_API_TOKEN` to require `Authorization: Bearer <token>` or `x-pi-web-token` on non-loopback API requests. The browser UI does not add either header, while the Vite development proxy reaches the API through loopback and bypasses this check. Treat the token as a direct-API/reverse-proxy control, not full LAN UI authentication.
 - **Session files**: files are stored as `~/.omp/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl`.
-- **Model config and auth**: Pi Web reads model lists/defaults but no longer edits `models.yml` or manages provider credentials. Use the omp CLI (`omp` command) for those tasks.
+- **Model config and auth**: Pi Web reads model lists/defaults. The Advanced Settings → Providers tab manages custom providers, models, and API keys (OpenAI-compatible, Anthropic proxy, Google, local). OAuth login and built-in provider toggling still use the omp CLI (`omp` command).
 - **oh-my-pi migration baseline**: phase 1 removed bundled MCP/subagents, plugin and skill management, the Pi extension runtime, and web model/auth management. Settings now contains only Advanced/Workspace.
 - **File access**: file browsing and preview are scoped to the selected project directory and working directories that appear in sessions.
 - **Git worktrees**: see [Worktrees in Pi Web](./docs/worktrees.md) for when the switcher appears, how new worktrees are created, and what removal does.

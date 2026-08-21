@@ -90,7 +90,53 @@ export function ModelSelector({
     : null;
 
   if (!(modelOptions.length > 0 || currentName || modelError) || !onModelChange) {
-    return null;
+    return (
+      <div ref={triggerRef} style={{ position: "relative", flex: isMobile ? "1 1 auto" : undefined, minWidth: 0 }}>
+        <button
+          onClick={() => {
+            window.dispatchEvent(new CustomEvent("pi-web:open-providers-tab"));
+          }}
+          disabled={isStreaming}
+          title="添加 Provider"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            justifyContent: isMobile ? "flex-start" : undefined,
+            padding: isMobile ? "8px 10px" : "8px 12px",
+            height: 32,
+            width: isMobile ? "100%" : undefined,
+            maxWidth: isMobile ? "100%" : 220,
+            overflow: "hidden",
+            background: "none",
+            border: "1px dashed var(--border-strong)",
+            borderRadius: 9,
+            color: "var(--text-muted)",
+            cursor: isStreaming ? "not-allowed" : "pointer",
+            fontSize: 12,
+            opacity: isStreaming ? 0.5 : 1,
+            transition: "background 0.12s, color 0.12s",
+          }}
+          onMouseEnter={(event) => {
+            if (isStreaming) return;
+            event.currentTarget.style.background = "var(--bg-hover)";
+            event.currentTarget.style.color = "var(--text)";
+          }}
+          onMouseLeave={(event) => {
+            event.currentTarget.style.background = "none";
+            event.currentTarget.style.color = "var(--text-muted)";
+          }}
+        >
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+            未配置 Provider，点此添加
+          </span>
+        </button>
+      </div>
+    );
   }
 
   return (

@@ -228,7 +228,8 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 ### Model discovery and auth
 - `GET /api/models` is read-only and returns the models plus `defaultModel` resolved from Pi configuration.
 - `ModelSelector` and `set_model` still switch the model inside a live session.
-- Provider login, API-key storage, model testing, and `models.yml` editing are no longer exposed in the web UI. Use the omp CLI (`omp` command) during the migration.
+- **Web-managed custom providers / models / API keys**: the Advanced Settings dialog has a "Providers" tab where users can add, edit, delete custom providers and set the default model. Writes go to `~/.omp/agent/models.yml` (YAML) and `~/.omp/agent/agent.db` (SQLite credential store, via `AuthStorage`). The Models API key field is masked on every response.
+- **OAuth login, model discovery, built-in provider toggles**: still go through the omp CLI (`omp login`, `omp models`). The web UI surfaces a note on the Providers tab pointing at the CLI for these flows.
 
 ### Completion sound
 - `hooks/useAudio.ts` stores the toggle in `localStorage` as `pi-sound-enabled` and reuses one `AudioContext`.

@@ -15,8 +15,9 @@ import {
   type ToolMeta,
   type UserToolSlot,
 } from "@/lib/tool-presets";
+import { ProvidersTab } from "./workspace/ProvidersTab";
 
-type AdvancedTab = "workspace" | "tools";
+type AdvancedTab = "workspace" | "tools" | "providers";
 type ToolCategoryKey = ToolMeta["category"];
 
 export function WorkspaceConfig({
@@ -106,9 +107,20 @@ export function WorkspaceConfig({
               </svg>
             }
           />
+          <TabButton
+            active={tab === "providers"}
+            onClick={() => setTab("providers")}
+            label={t("advancedSettings.tabs.providers")}
+            icon={
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="2" />
+                <rect x="9" y="9" width="6" height="6" />
+              </svg>
+            }
+          />
         </nav>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
-          {tab === "workspace" ? <WorkspaceTab onClose={onClose} /> : <ToolsTab onClose={onClose} />}
+          {tab === "workspace" ? <WorkspaceTab onClose={onClose} /> : tab === "tools" ? <ToolsTab onClose={onClose} /> : <ProvidersTab onClose={onClose} />}
         </div>
       </div>
     </div>
