@@ -35,6 +35,7 @@ interface Props {
   onSessionStatsPanelOpen?: () => void;
   onContextUsageChange?: (usage: { percent: number | null; contextWindow: number; tokens: number | null } | null) => void;
   onOpenFile?: (filePath: string) => void;
+  onManageToolSlots?: () => void;
 }
 
 type DesktopNotificationBridge = NonNullable<Window["piDesktop"]> & {
@@ -171,7 +172,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, children, t }: { mes
   );
 }
 
-export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionForked, chatInputRef, onBranchDataChange, onSystemPromptChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile }: Props) {
+export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionForked, chatInputRef, onBranchDataChange, onSystemPromptChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile, onManageToolSlots }: Props) {
   const { t } = useI18n();
   const session = useWorkspaceStore((state) => state.selectedSession);
   const storedNewSessionCwd = useWorkspaceStore((state) => state.newSessionCwd);
@@ -209,7 +210,7 @@ export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionF
 
   const {
     loading, error, messages, entryIds, streamState,
-    agentRunning, bashRunning, pendingBash, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, toolPreset, thinkingLevel,
+    agentRunning, bashRunning, pendingBash, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, activeSlot, effectiveSlots, thinkingLevel,
     retryInfo, contextUsage, forkingEntryId,
     isCompacting, compactError, compactResult, displayModel: displayModelValue, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
@@ -223,7 +224,7 @@ export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionF
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     handleRecallQueue,
     handleBuiltinSlashCommand,
-    handleToolPresetChange, handleThinkingLevelChange, loadSlashCommands,
+    handleApplySlot, handleThinkingLevelChange, loadSlashCommands,
   } = useAgentSession({
     session, newSessionCwd, onAgentEnd: wrappedOnAgentEnd, onSessionCreated, onSessionForked,
     chatInputRef, onBranchDataChange, onSystemPromptChange, onSessionStatsPanelOpen,
@@ -362,8 +363,10 @@ export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionF
       isCompacting={isCompacting}
       compactError={compactError}
       compactResult={compactResult}
-      toolPreset={toolPreset}
-      onToolPresetChange={session || isNew ? handleToolPresetChange : undefined}
+      activeSlot={activeSlot}
+      effectiveSlots={effectiveSlots}
+      onApplySlot={session || isNew ? handleApplySlot : undefined}
+      onManageToolSlots={onManageToolSlots}
       thinkingLevel={thinkingLevel}
       onThinkingLevelChange={session || isNew ? handleThinkingLevelChange : undefined}
       availableThinkingLevels={availableThinkingLevels}

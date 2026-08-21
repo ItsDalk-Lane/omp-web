@@ -8,7 +8,9 @@ import type {
 } from "@/lib/types";
 import { normalizeToolCalls } from "@/lib/normalize";
 import { sendAgentCommand } from "@/lib/agent-client";
-import { getToolNamesForPreset, type ToolPreset } from "@/lib/tool-presets";
+import { requestJson } from "@/lib/api-client";
+import type { AppSettingsResponse } from "@/lib/api-types";
+import type { UserToolSlot } from "@/lib/tool-presets";
 import type { SessionStatsInfo } from "@/lib/pi-types";
 import {
   createRunId,
@@ -128,7 +130,6 @@ export interface UseAgentSessionOptions {
   onBranchDataChange?: (tree: SessionTreeNode[], activeLeafId: string | null, onLeafChange: (leafId: string | null) => void) => void;
   onSystemPromptChange?: (prompt: string | null) => void;
   onSessionStatsPanelOpen?: () => void;
-  setToolPreset?: (preset: ToolPreset) => void;
 }
 
 const PROGRAMMATIC_SCROLL_IGNORE_MS = 700;
@@ -261,6 +262,31 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [slashCommandsLoading, setSlashCommandsLoading] = useState(false);
   const [sessionStatsOverride, setSessionStatsOverride] = useState<SessionStatsInfo | null>(null);
   const [queuedMessages, setQueuedMessages] = useState<QueuedMessages>({ steering: [], followUp: [] });
+  const [userToolSlots, setUserToolSlots] = useState<UserToolSlot[]>([]);
+  const [defaultToolSlotId, setDefaultToolSlotId] = useState<string | null>(null);
+
+  const loadAppSettings = useCallback(() => {
+    void requestJson<AppSettingsResponse>("/api/settings")
+      .then((data) => {
+        setUserToolSlots(data.userToolSlots ?? []);
+        setDefaultToolSlotId(data.defaultToolSlotId ?? null);
+      })
+      .catch(() => { /* ignore — falls back to empty default */ });
+  }, []);
+
+  // Load user-defined tool slots once on mount and forward them to useAgentConfiguration.
+  // New sessions will be seeded with the slot marked as default.
+  useEffect(() => {
+    loadAppSettings();
+  }, [loadAppSettings]);
+
+  // Reload when another part of the app (e.g. Advanced Settings modal) mutates
+  // app settings — emitted via `pi-web:app-settings-updated` on the window.
+  useEffect(() => {
+    const handler = () => loadAppSettings();
+    window.addEventListener("pi-web:app-settings-updated", handler);
+    return () => window.removeEventListener("pi-web:app-settings-updated", handler);
+  }, [loadAppSettings]);
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const eventCursorRef = useRef<{ sessionId: string; sequence: number } | null>(null);
@@ -292,7 +318,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     modelThinkingLevelMaps,
     newSessionModel,
     newSessionDefaultModel,
-    toolPreset,
+    toolSelection,
+    activeSlot,
     thinkingLevel,
     currentModel,
     displayModel,
@@ -300,7 +327,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     loadModels,
     handleModelChange,
     handleThinkingLevelChange,
-    handleToolPresetChange,
+    handleToolSelectionChange,
+    handleApplySlot,
+    effectiveSlots,
     syncThinkingLevel,
     resetCurrentModelOverride,
     rememberPendingModel,
@@ -310,7 +339,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     currentSessionModel: data?.context.model ?? null,
     sessionIdRef,
     ensuringNewSessionRef,
-    setToolPreset: opts.setToolPreset,
+    userToolSlots,
+    defaultToolSlotId,
   });
 
   const sessionStats = useMemo(() => {
@@ -451,14 +481,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const promise = (async () => {
       const selectedModel = newSessionModel ?? newSessionDefaultModel;
       if (selectedModel) rememberPendingModel(selectedModel);
-      const toolNames = getToolNamesForPreset(toolPreset);
       const res = await fetch("/api/agent/new", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cwd: newSessionCwd,
           type: "ensure_session",
-          toolNames,
+          toolNames: toolSelection,
           ...(selectedModel ? { provider: selectedModel.provider, modelId: selectedModel.modelId } : {}),
           ...(thinkingLevel !== "auto" ? { thinkingLevel } : {}),
         }),
@@ -481,7 +510,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     newSessionCwd,
     newSessionModel,
     newSessionDefaultModel,
-    toolPreset,
+    toolSelection,
     thinkingLevel,
     rememberPendingModel,
   ]);
@@ -1367,7 +1396,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   return {
     // State
     data, loading, error, activeLeafId, messages, entryIds, streamState,
-    agentRunning, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolPreset, thinkingLevel,
+    agentRunning, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolSelection, activeSlot, userToolSlots, effectiveSlots, defaultToolSlotId, thinkingLevel,
     retryInfo, contextUsage, systemPrompt, forkingEntryId,
     isCompacting, compactError, compactResult, currentModel, displayModel, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
@@ -1383,7 +1412,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     handleRecallQueue,
     handleBuiltinSlashCommand,
-    handleToolPresetChange, handleThinkingLevelChange, loadTools, loadSlashCommands, setActiveLeafId, setData, setMessages,
+    handleToolSelectionChange, handleApplySlot, handleThinkingLevelChange, loadTools, loadSlashCommands, setActiveLeafId, setData, setMessages,
     dispatch, setAgentRunning, setForkingEntryId,
     bashRunning, pendingBash,
     // Subscriptions

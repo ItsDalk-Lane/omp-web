@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useState, type RefObject } from "react";
+import { useCallback, useMemo, useState, type RefObject } from "react";
 import { sendAgentCommand } from "@/lib/agent-client";
 import { requestJson } from "@/lib/api-client";
 import {
-  getPresetFromTools,
-  getToolNamesForPreset,
-  type ToolEntry,
-  type ToolPreset,
+  findActiveSlot,
+  getEffectiveSlots,
+  type UserToolSlot,
 } from "@/lib/tool-presets";
 
 export type ThinkingLevelOption =
@@ -29,7 +28,7 @@ export interface ModelsResponse {
   defaultModel?: SelectedModel | null;
   thinkingLevels?: Record<string, string[]>;
   thinkingLevelMaps?: Record<string, Record<string, string | null>>;
-  modelError?: string;
+  modelError?: string | null;
 }
 
 export function pickNewSessionDefaultModel(
@@ -77,7 +76,10 @@ interface UseAgentConfigurationOptions {
   currentSessionModel: SelectedModel | null;
   sessionIdRef: RefObject<string | null>;
   ensuringNewSessionRef: RefObject<Promise<string | null> | null>;
-  setToolPreset?: (preset: ToolPreset) => void;
+  /** All user-defined tool slots loaded from /api/settings. */
+  userToolSlots: UserToolSlot[];
+  /** Id of the slot whose toolNames should seed new sessions. */
+  defaultToolSlotId: string | null;
 }
 
 export function useAgentConfiguration({
@@ -86,7 +88,8 @@ export function useAgentConfiguration({
   currentSessionModel,
   sessionIdRef,
   ensuringNewSessionRef,
-  setToolPreset: setExternalToolPreset,
+  userToolSlots,
+  defaultToolSlotId,
 }: UseAgentConfigurationOptions) {
   const [modelNames, setModelNames] = useState<Record<string, string>>({});
   const [modelList, setModelList] = useState<ModelEntry[]>([]);
@@ -97,12 +100,14 @@ export function useAgentConfiguration({
   >({});
   const [newSessionModel, setNewSessionModel] = useState<SelectedModel | null>(null);
   const [newSessionDefaultModel, setNewSessionDefaultModel] = useState<SelectedModel | null>(null);
-  const [toolPreset, setToolPreset] = useState<ToolPreset>("default");
+  const [toolSelection, setToolSelection] = useState<string[]>(() => {
+    const slot = userToolSlots.find((s) => s.id === defaultToolSlotId);
+    return slot ? [...slot.toolNames] : [];
+  });
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevelOption>("auto");
   const [currentModelOverride, setCurrentModelOverride] = useState<SelectedModel | null>(null);
   const [pendingModel, setPendingModel] = useState<SelectedModel | null>(null);
 
-  const setToolPresetState = setExternalToolPreset ?? setToolPreset;
   const { currentModel, displayModel } = resolveDisplayModel({
     isNew,
     newSessionModel,
@@ -117,12 +122,15 @@ export function useAgentConfiguration({
       const tools = await sendAgentCommand(
         sid,
         { type: "get_tools" },
-      ) as unknown as ToolEntry[];
-      if (tools) setToolPresetState(getPresetFromTools(tools));
+      ) as unknown as Array<{ name: string; description: string; active: boolean }>;
+      if (Array.isArray(tools)) {
+        const active = tools.filter((t) => t.active).map((t) => t.name);
+        setToolSelection(active);
+      }
     } catch (error) {
       console.error("Failed to load tools:", error);
     }
-  }, [setToolPresetState]);
+  }, []);
 
   const loadModels = useCallback(async (signal?: AbortSignal) => {
     const modelsUrl = modelCwd
@@ -178,17 +186,22 @@ export function useAgentConfiguration({
     }
   }, [ensuringNewSessionRef, sessionIdRef]);
 
-  const handleToolPresetChange = useCallback(async (preset: ToolPreset) => {
-    const toolNames = getToolNamesForPreset(preset);
-    setToolPresetState(preset);
+  /** Send the given names to omp via `set_tools` and update local state. */
+  const handleToolSelectionChange = useCallback(async (names: string[]) => {
+    setToolSelection(names);
     const sid = sessionIdRef.current ?? await ensuringNewSessionRef.current;
     if (!sid) return;
     try {
-      await sendAgentCommand(sid, { type: "set_tools", toolNames });
+      await sendAgentCommand(sid, { type: "set_tools", toolNames: names });
     } catch (error) {
       console.error("Failed to set tools:", error);
     }
-  }, [ensuringNewSessionRef, sessionIdRef, setToolPresetState]);
+  }, [ensuringNewSessionRef, sessionIdRef]);
+
+  /** Convenience: apply a saved user slot to the live session. */
+  const handleApplySlot = useCallback(async (slot: UserToolSlot) => {
+    await handleToolSelectionChange([...slot.toolNames]);
+  }, [handleToolSelectionChange]);
 
   const syncThinkingLevel = useCallback((level?: string | null) => {
     if (level !== undefined) {
@@ -204,6 +217,12 @@ export function useAgentConfiguration({
     setPendingModel(model);
   }, []);
 
+  const effectiveSlots = useMemo(() => getEffectiveSlots(userToolSlots), [userToolSlots]);
+  const activeSlot = useMemo(
+    () => findActiveSlot(toolSelection, effectiveSlots),
+    [toolSelection, effectiveSlots],
+  );
+
   return {
     modelNames,
     modelList,
@@ -212,7 +231,11 @@ export function useAgentConfiguration({
     modelThinkingLevelMaps,
     newSessionModel,
     newSessionDefaultModel,
-    toolPreset,
+    toolSelection,
+    activeSlot,
+    userToolSlots,
+    effectiveSlots,
+    defaultToolSlotId,
     thinkingLevel,
     currentModel,
     displayModel,
@@ -220,7 +243,8 @@ export function useAgentConfiguration({
     loadModels,
     handleModelChange,
     handleThinkingLevelChange,
-    handleToolPresetChange,
+    handleToolSelectionChange,
+    handleApplySlot,
     syncThinkingLevel,
     resetCurrentModelOverride,
     rememberPendingModel,

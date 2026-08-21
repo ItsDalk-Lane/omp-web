@@ -131,6 +131,7 @@ export function AppShell() {
   const [sessionKey, setSessionKey] = useState(0);
   const [explorerRefreshKey, setExplorerRefreshKey] = useState(0);
   const [workspaceConfigOpen, setWorkspaceConfigOpen] = useState(false);
+  const [workspaceConfigInitialTab, setWorkspaceConfigInitialTab] = useState<"workspace" | "tools">("workspace");
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -1741,6 +1742,7 @@ export function AppShell() {
               onSessionStatsPanelOpen={openSessionStatsPanel}
               onContextUsageChange={handleContextUsageChange}
               onOpenFile={handleOpenLinkedFile}
+              onManageToolSlots={() => { setWorkspaceConfigInitialTab("tools"); setWorkspaceConfigOpen(true); }}
             />
           ) : initialCwdStatus === "validating" ? (
             <div
@@ -1855,7 +1857,13 @@ export function AppShell() {
       </svg>
     </button>
     {workspaceConfigOpen && (
-      <WorkspaceConfig onClose={() => setWorkspaceConfigOpen(false)} />
+      <WorkspaceConfig
+        initialTab={workspaceConfigInitialTab}
+        onClose={() => {
+          setWorkspaceConfigOpen(false);
+          setWorkspaceConfigInitialTab("workspace");
+        }}
+      />
     )}
     </>
   );

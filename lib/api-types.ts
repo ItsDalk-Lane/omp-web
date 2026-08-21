@@ -1,4 +1,5 @@
 import type { SessionInfo } from "./types";
+import type { UserToolSlot } from "./tool-presets";
 
 export interface SuccessResponse {
   success: boolean;
@@ -29,6 +30,8 @@ export interface DefaultCwdResponse {
 
 export interface AppSettingsResponse {
   defaultCwd: string | null;
+  userToolSlots: UserToolSlot[] | null;
+  defaultToolSlotId: string | null;
 }
 
 export interface CwdQuickLink {
