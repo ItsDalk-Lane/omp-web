@@ -39,6 +39,7 @@ interface Props {
   modelNames?: Record<string, string>;
   modelList?: { id: string; name: string; provider: string }[];
   modelError?: string | null;
+  modelWarning?: string | null;
   onModelChange?: (provider: string, modelId: string) => void;
   onCompact?: () => void;
   onAbortCompaction?: () => void;
@@ -163,11 +164,14 @@ function QueuedMessageRow({ kind, text }: { kind: "steer" | "follow-up"; text: s
   );
 }
 
-function ModelErrorBanner({ error }: { error?: string | null }) {
+function ModelErrorBanner({ error, kind = "error" }: { error?: string | null; kind?: "error" | "warning" }) {
   if (!error) return null;
+  const tone = kind === "warning"
+    ? { border: "var(--border-strong)", background: "var(--bg-panel)", color: "var(--text-muted)" }
+    : { border: "color-mix(in srgb, var(--danger) 30%, transparent)", background: "var(--danger-soft)", color: "var(--danger)" };
   return (
     <div
-      role="alert"
+      role={kind === "warning" ? "status" : "alert"}
       style={{
         display: "flex",
         alignItems: "flex-start",
@@ -176,10 +180,10 @@ function ModelErrorBanner({ error }: { error?: string | null }) {
         marginBottom: 8,
         padding: "7px 10px",
         overflowY: "auto",
-        border: "1px solid color-mix(in srgb, var(--danger) 30%, transparent)",
+        border: `1px solid ${tone.border}`,
         borderRadius: 6,
-        background: "var(--danger-soft)",
-        color: "var(--danger)",
+        background: tone.background,
+        color: tone.color,
         fontSize: 11,
         lineHeight: 1.45,
       }}
@@ -209,7 +213,7 @@ function ModelErrorBanner({ error }: { error?: string | null }) {
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
-  onSend, onAbort, onSteer, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, onModelChange,
+  onSend, onAbort, onSteer, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, modelWarning, onModelChange,
   onCompact, onAbortCompaction, isCompacting, compactError, compactResult, activeSlot, effectiveSlots, onApplySlot, onManageToolSlots,
   thinkingLevel, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
   retryInfo, queuedMessages, inputHistory = [], onRecallQueue,
@@ -959,6 +963,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       />
       <div className="pi-chat-composer-inner" style={{ maxWidth: 820, margin: "0 auto" }}>
         <ModelErrorBanner error={modelError} />
+        <ModelErrorBanner error={modelWarning} kind="warning" />
         {/* Queued steering / follow-up messages (delivered by pi on upcoming turns) */}
         {((queuedMessages?.steering.length ?? 0) + (queuedMessages?.followUp.length ?? 0)) > 0 && (
           <div style={{

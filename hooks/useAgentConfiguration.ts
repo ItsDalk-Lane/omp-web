@@ -29,6 +29,7 @@ export interface ModelsResponse {
   thinkingLevels?: Record<string, string[]>;
   thinkingLevelMaps?: Record<string, Record<string, string | null>>;
   modelError?: string | null;
+  modelWarning?: string | null;
 }
 
 export function pickNewSessionDefaultModel(
@@ -94,6 +95,7 @@ export function useAgentConfiguration({
   const [modelNames, setModelNames] = useState<Record<string, string>>({});
   const [modelList, setModelList] = useState<ModelEntry[]>([]);
   const [modelError, setModelError] = useState<string | null>(null);
+  const [modelWarning, setModelWarning] = useState<string | null>(null);
   const [modelThinkingLevels, setModelThinkingLevels] = useState<Record<string, string[]>>({});
   const [modelThinkingLevelMaps, setModelThinkingLevelMaps] = useState<
     Record<string, Record<string, string | null>>
@@ -142,6 +144,7 @@ export function useAgentConfiguration({
     );
     setModelNames(response.models);
     setModelError(response.modelError ?? null);
+    setModelWarning(response.modelWarning ?? null);
     setModelThinkingLevels(response.thinkingLevels ?? {});
     setModelThinkingLevelMaps(response.thinkingLevelMaps ?? {});
     setModelList(response.modelList ?? []);
@@ -227,6 +230,7 @@ export function useAgentConfiguration({
     modelNames,
     modelList,
     modelError,
+    modelWarning,
     modelThinkingLevels,
     modelThinkingLevelMaps,
     newSessionModel,

@@ -19,6 +19,13 @@ import {
 import { getKernelServices } from "./application/services";
 import { OperationLifecycleTracker } from "./rpc/operation-lifecycle";
 import {
+  AskBridge,
+  type AskBridgeEvent,
+  type AskUiRequest,
+  type AskUiResolution,
+} from "./rpc/ask-bridge";
+import type { ExtensionUIContext } from "@oh-my-pi/pi-coding-agent";
+import {
   getRegisteredSession,
   getRunningSessionIds,
   getSessionRegistry,
@@ -55,6 +62,7 @@ export class AgentSessionWrapper {
   private _alive = true;
   private readonly runtime: PiRuntimeAdapter;
   private readonly operationLifecycle = new OperationLifecycleTracker();
+  private readonly askBridge = new AskBridge();
 
   constructor(
     public readonly inner: AgentSessionLike,
@@ -181,6 +189,30 @@ export class AgentSessionWrapper {
       const i = this.listeners.indexOf(listener);
       if (i !== -1) this.listeners.splice(i, 1);
     };
+  }
+
+  /**
+   * 注入 omp 的嵌入式宿主 UI 上下文（ask 等交互工具的 select/editor/
+   * askDialog 回调），桥到本 wrapper 的 AskBridge。必须在 wrapper.start()
+   * 之前、会话首个 prompt 之前调用。
+   */
+  attachToolUiContext(
+    setToolUIContext: ((uiContext: ExtensionUIContext, hasUI: boolean) => void) | undefined,
+  ): void {
+    if (!setToolUIContext) return;
+    setToolUIContext(this.askBridge.createUiContext(), true);
+  }
+
+  onAskEvent(listener: (event: AskBridgeEvent) => void): () => void {
+    return this.askBridge.onEvent(listener);
+  }
+
+  pendingAskRequests(): AskUiRequest[] {
+    return this.askBridge.pendingRequests();
+  }
+
+  resolveAskRequest(requestId: string, resolution: AskUiResolution): boolean {
+    return this.askBridge.resolve(requestId, resolution);
   }
 
   onDestroy(cb: () => void): void {
@@ -451,6 +483,7 @@ export class AgentSessionWrapper {
     this._alive = false;
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.inner.isBashRunning) this.inner.abortBash();
+    this.askBridge.cancelAll();
     this.unsubscribe?.();
     this.onDestroyCallback?.();
     notifyRunningChange();
@@ -536,6 +569,7 @@ export async function startRpcSession(
 
     const wrapper = new AgentSessionWrapper(runtime.session, runtimeContext);
     if (runtime.forceEmptySystemPrompt) wrapper.setForceEmptySystemPrompt(true);
+    wrapper.attachToolUiContext(runtime.setToolUIContext);
     wrapper.start();
 
     wrapper.onDestroy(() => {

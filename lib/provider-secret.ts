@@ -53,6 +53,25 @@ export async function hasApiKey(provider: string): Promise<boolean> {
   }
 }
 
+/**
+ * Plaintext key for an api_key credential, for SERVER-SIDE mirroring into
+ * models.yml only (omp refuses provider entries that define custom models
+ * without an inline apiKey). Never sent to clients — every API response keeps
+ * returning the masked form only.
+ */
+export async function getStoredApiKeyForMirror(provider: string): Promise<string | undefined> {
+  const storage = await getAuthStorage();
+  try {
+    const credential = storage.get(provider);
+    if (credential && credential.type === "api_key" && typeof credential.key === "string") {
+      return credential.key;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function listProvidersWithCredentials(): Promise<string[]> {
   const storage = await getAuthStorage();
   try {
@@ -85,4 +104,30 @@ export async function describeCredentialSource(provider: string): Promise<string
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Structured provenance for a batch of providers: `kind === "env"` means the
+ * active credential comes from an environment variable; every other kind
+ * (stored api_key / oauth / overrides) counts as a stored credential.
+ */
+export interface CredentialOriginInfo {
+  kind: "runtime" | "config" | "oauth" | "api_key" | "env" | "fallback";
+  envVar?: string;
+}
+
+export async function getCredentialOrigins(
+  providers: readonly string[],
+): Promise<Record<string, CredentialOriginInfo | undefined>> {
+  const storage = await getAuthStorage();
+  const result: Record<string, CredentialOriginInfo | undefined> = {};
+  for (const provider of providers) {
+    try {
+      const origin = storage.getCredentialOrigin(provider);
+      result[provider] = origin ? { kind: origin.kind, envVar: origin.envVar } : undefined;
+    } catch {
+      result[provider] = undefined;
+    }
+  }
+  return result;
 }

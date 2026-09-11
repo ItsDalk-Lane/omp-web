@@ -4,6 +4,7 @@ import path from "path";
 import { getAdditionalAllowedRoots, normalizeSlashes } from "./allowed-roots";
 import { isExistingPathWithinRoots } from "./path-security";
 import { listAllSessions } from "./session-reader";
+import { readAppSettings } from "./app-settings";
 export { allowFileRoot, normalizeSlashes } from "./allowed-roots";
 
 // 允许目录集合使用短时缓存，避免每次列出或读取文件都重新扫描磁盘上的全部 pi 会话。
@@ -45,6 +46,12 @@ export async function getAllowedFileRoots(): Promise<Set<string>> {
   }
 
   for (const root of getAdditionalAllowedRoots()) roots.add(root);
+
+  // The persisted default workspace must stay browsable across restarts.
+  // allowFileRoot() only holds runtime roots in memory; without this the
+  // selector/file APIs 403 for a fresh server until the user re-saves settings.
+  const defaultCwd = readAppSettings().defaultCwd;
+  if (defaultCwd) roots.add(normalizeSlashes(defaultCwd));
 
   globalThis.__piAllowedRootsCache = { roots, expiresAt: now + ALLOWED_ROOTS_TTL_MS };
   return roots;

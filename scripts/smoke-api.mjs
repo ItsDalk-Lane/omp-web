@@ -139,7 +139,7 @@ try {
     const inventory = (await readFile(join(projectRoot, "scripts/route-inventory.txt"), "utf8"))
       .split("\n")
       .filter(Boolean);
-    assert.equal(inventory.length, 47);
+    assert.equal(inventory.length, 56);
     await Promise.all(inventory.map((routePath) => access(join(projectRoot, routePath))));
   });
 

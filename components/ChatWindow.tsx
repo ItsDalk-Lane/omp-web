@@ -5,6 +5,7 @@ import type { AgentMessage, AssistantContentBlock, AssistantMessage, BashExecuti
 import { countToolCallBlocks, getDisplayableAssistantBlocks, splitFinalAssistantBlocks } from "@/lib/message-display";
 import { MessageView } from "./MessageView";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
+import { AskDialog } from "./AskDialog";
 import { ChatMinimap, useMessageRefs } from "./ChatMinimap";
 import { useI18n } from "@/hooks/useI18n";
 import { useAgentSession, type AgentPhase, type NoticeItem } from "@/hooks/useAgentSession";
@@ -210,7 +211,7 @@ export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionF
 
   const {
     loading, error, messages, entryIds, streamState,
-    agentRunning, bashRunning, pendingBash, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, activeSlot, effectiveSlots, thinkingLevel,
+    agentRunning, bashRunning, pendingBash, modelNames, modelList, modelError, modelWarning, modelThinkingLevels, modelThinkingLevelMaps, activeSlot, effectiveSlots, thinkingLevel,
     retryInfo, contextUsage, forkingEntryId,
     isCompacting, compactError, compactResult, displayModel: displayModelValue, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
@@ -218,6 +219,7 @@ export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionF
     isAutoModelSelection,
     agentPhase,
     isNew,
+    pendingAsk, submitAsk,
     sessionIdRef, messagesEndRef, scrollContainerRef,
     lastUserMsgRef,
     handleSend, handleAbort, handleFork, handleNavigate, handleModelChange,
@@ -357,6 +359,7 @@ export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionF
       modelNames={modelNames}
       modelList={modelList}
       modelError={modelError}
+      modelWarning={modelWarning}
       onModelChange={handleModelChange}
       onCompact={session || isNew ? handleCompact : undefined}
       onAbortCompaction={handleAbortCompaction}
@@ -724,6 +727,11 @@ export function ChatWindow({ task, run, onAgentEnd, onSessionCreated, onSessionF
       </div>
 
       <div className="pi-chat-input-dock relative">
+        {pendingAsk && (
+          <div className="px-4 pb-1">
+            <AskDialog key={pendingAsk.requestId} request={pendingAsk} onSubmit={submitAsk} />
+          </div>
+        )}
         {chatInputElement}
       </div>
       </>

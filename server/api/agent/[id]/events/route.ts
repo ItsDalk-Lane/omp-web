@@ -7,6 +7,7 @@ import {
   replayDurableRuntimeEvents,
   resolveEventCursor,
 } from "@/lib/server/runtime-event-stream";
+import { encodeAskSseFrame } from "@/lib/rpc/ask-bridge";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,25 @@ export async function GET(
         deliverLive(event, sequence);
       });
 
+      // Ask dialogs are transient side-channel frames (not KernelEvents, no
+      // journal sequence). Pending requests are re-delivered after (re)connect
+      // so a page refresh mid-ask restores the dialog.
+      let askBuffered: string[] = [];
+      const deliverAsk = (frame: string) => {
+        if (replaying) {
+          askBuffered.push(frame);
+          return;
+        }
+        controller.enqueue(encoder.encode(frame));
+      };
+      const unsubscribeAsk = session.onAskEvent((event) => {
+        try {
+          deliverAsk(encodeAskSseFrame(event));
+        } catch {
+          // 连接已关闭
+        }
+      });
+
       const latestSequence = journal.getLatestSequence();
       const replayFrom = cursorResult.cursor !== undefined && cursorResult.cursor <= latestSequence
         ? cursorResult.cursor
@@ -92,6 +112,13 @@ export async function GET(
       for (const delivery of buffered) {
         deliverLive(delivery.event, delivery.sequence);
       }
+      for (const pending of session.pendingAskRequests()) {
+        deliverAsk(encodeAskSseFrame({ type: "request", request: pending }));
+      }
+      for (const frame of askBuffered) {
+        controller.enqueue(encoder.encode(frame));
+      }
+      askBuffered = [];
 
       const heartbeat = setInterval(() => {
         try {
@@ -107,6 +134,7 @@ export async function GET(
         cleaned = true;
         clearInterval(heartbeat);
         unsubscribe();
+        unsubscribeAsk();
         controller.close();
       };
 

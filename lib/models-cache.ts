@@ -5,6 +5,8 @@ export interface ModelsData {
   thinkingLevels: Record<string, string[]>;
   thinkingLevelMaps: Record<string, Record<string, string | null>>;
   modelError?: string;
+  /** Non-fatal diagnostics, e.g. an enabledModels scope matching nothing. */
+  modelWarning?: string;
 }
 
 interface ModelsCacheState {

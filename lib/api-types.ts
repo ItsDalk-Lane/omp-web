@@ -107,7 +107,8 @@ export interface ProviderModelPayload {
 }
 
 export interface ProviderConfigPayload {
-  name: string;
+  /** Form payloads carry the name; document values are keyed by name instead. */
+  name?: string;
   baseUrl?: string;
   api?: ProviderApi;
   auth?: ProviderAuthMode;
@@ -128,18 +129,60 @@ export interface ProviderSummaryResponse {
   models: ProviderModelPayload[];
   modelCount: number;
   isBuiltin: boolean;
+  /** Built-in catalog display name (e.g. "DeepSeek"). */
+  label?: string;
+  /** Built-in bundled default model id. */
+  defaultModel?: string;
+  /** Env vars the built-in provider reads its key from. */
+  envVars?: string[];
+  /** True when the provider needs OAuth / cloud creds managed by the omp CLI. */
+  cliManaged?: boolean;
+  /** Backing of the active credential: stored in agent.db vs environment var. */
+  authSource?: "stored" | "env";
+  /** omp probes this provider's localhost port automatically. */
+  localAutoDetect?: boolean;
+  /** Excluded via the official disabledProviders setting. */
+  providerDisabled?: boolean;
+  /** Server exposes a standard GET /models listing usable as live discovery. */
+  discoveryCapable?: boolean;
+  /** pi-web snapshot fetch applies (OpenAI-compatible, credential-based). */
+  snapshotCapable?: boolean;
   credentialSource?: string;
 }
 
 export interface ModelsConfigResponse {
+  /** The raw user providers document (models.yml minus inline key values). */
+  document: { providers: Record<string, ProviderConfigPayload> };
   providers: ProviderSummaryResponse[];
   defaultModel: { provider: string; modelId: string } | null;
+  /** omp `enabledModels` selector-scope patterns; null/empty = show all. */
+  enabledPatterns: string[] | null;
   modelsConfigPath: string;
 }
 
-export interface UpsertProviderRequest {
-  config: ProviderConfigPayload;
-  apiKey?: string;
+export interface SaveModelsConfigRequest {
+  /** The COMPLETE desired providers document. Absent names are deleted. */
+  document: { providers: Record<string, ProviderConfigPayload> };
+  /** Plaintext keys saved/rotated this request (agent.db first, then yml mirror). */
+  apiKeys?: Record<string, string>;
+  /** Provider credentials removed this request. */
+  removeApiKeys?: string[];
+}
+
+export interface SelectorModelInfo {
+  provider: string;
+  id: string;
+  name?: string;
+  reasoning?: boolean;
+  input?: ("text" | "image")[];
+  contextWindow?: number;
+}
+
+export interface EnabledModelsResponse {
+  /** Every model available before scoping — the visibility editor's rows. */
+  allModels?: SelectorModelInfo[];
+  patterns: string[] | null;
+  warnings?: string[];
 }
 
 export interface TestConnectionRequest {

@@ -22,6 +22,9 @@ export async function startServer() {
   const hostname = process.env.PI_WEB_HOSTNAME?.trim() || DEFAULT_HOSTNAME;
   const port = readPort();
   process.env.PI_WEB_HOSTNAME = hostname;
+  // ask 工具等待输入时会通过 TERMINAL.sendNotification 向 stdout 写 BEL/OSC
+  // 序列（服务端日志通道）。与 omp rpc-ui 模式一样关掉。
+  process.env.PI_NOTIFICATIONS = "off";
 
   configureHttpDispatcher();
   ensureKernelStartupRecovery();

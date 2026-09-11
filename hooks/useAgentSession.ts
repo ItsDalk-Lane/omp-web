@@ -18,6 +18,7 @@ import {
   decodeKernelEvent,
   type KernelEvent,
 } from "@/lib/kernel";
+import type { AskBridgeEvent, AskUiRequest, AskUiResolution } from "@/lib/rpc/ask-bridge";
 import { useAgentConfiguration } from "./useAgentConfiguration";
 import { useNoticeQueue } from "./useNoticeQueue";
 
@@ -264,6 +265,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [queuedMessages, setQueuedMessages] = useState<QueuedMessages>({ steering: [], followUp: [] });
   const [userToolSlots, setUserToolSlots] = useState<UserToolSlot[]>([]);
   const [defaultToolSlotId, setDefaultToolSlotId] = useState<string | null>(null);
+  // ask 工具的挂起交互请求（SSE ask 侧信道，非 KernelEvent）。
+  const [pendingAsk, setPendingAsk] = useState<AskUiRequest | null>(null);
 
   const loadAppSettings = useCallback(() => {
     void requestJson<AppSettingsResponse>("/api/settings")
@@ -282,6 +285,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   // Reload when another part of the app (e.g. Advanced Settings modal) mutates
   // app settings — emitted via `pi-web:app-settings-updated` on the window.
+  // The same event covers provider/model config mutations (the Providers tab
+  // dispatches it after every save), so the chat selector picks up new models
+  // immediately instead of waiting out the server-side TTL cache.
   useEffect(() => {
     const handler = () => loadAppSettings();
     window.addEventListener("pi-web:app-settings-updated", handler);
@@ -314,6 +320,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     modelNames,
     modelList,
     modelError,
+    modelWarning,
     modelThinkingLevels,
     modelThinkingLevelMaps,
     newSessionModel,
@@ -530,11 +537,32 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } catch (e) {
       console.error("Failed to load slash commands:", e);
       setSlashCommands([]);
-      return [] as SlashCommandInfo[];
+      return [];
     } finally {
       setSlashCommandsLoading(false);
     }
   }, [ensureNewSession]);
+
+  const pendingAskRef = useRef<AskUiRequest | null>(null);
+  pendingAskRef.current = pendingAsk;
+
+  // Submit the browser's answer to a pending ask request. The dialog is
+  // cleared optimistically; the server's "resolved" side-channel frame is
+  // idempotent and also covers timeout/abort resolutions from other tabs.
+  const submitAsk = useCallback(async (resolution: AskUiResolution) => {
+    const sid = sessionIdRef.current;
+    const requestId = pendingAskRef.current?.requestId;
+    if (!sid || !requestId) return;
+    setPendingAsk((prev) => (prev?.requestId === requestId ? null : prev));
+    try {
+      await requestJson(`/api/agent/${encodeURIComponent(sid)}/ask`, {
+        method: "POST",
+        json: { requestId, ...resolution },
+      });
+    } catch (error) {
+      console.error("Failed to submit ask answer:", error);
+    }
+  }, []);
 
   const connectEvents = useCallback((sid: string): Promise<EventStreamConnectionResult> => {
     if (eventSourceRef.current) {
@@ -562,6 +590,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (eventSourceRef.current !== es) return;
         try {
           const rawEvent = JSON.parse(e.data);
+          // ask 交互走独立侧信道（非 KernelEvent，无 journal 序号）。
+          if (rawEvent && typeof rawEvent === "object" && (rawEvent as { piWebChannel?: unknown }).piWebChannel === "ask") {
+            const askEvent = (rawEvent as { event?: unknown }).event as AskBridgeEvent | undefined;
+            if (askEvent?.type === "request" && askEvent.request) {
+              setPendingAsk(askEvent.request);
+            } else if (askEvent?.type === "resolved") {
+              setPendingAsk((prev) => (prev?.requestId === askEvent.requestId ? null : prev));
+            }
+            return;
+          }
           const event = decodeKernelEvent(rawEvent, {
             taskId: createTaskId(`pi:session:${sid}`),
             runId: createRunId(`pi:session:${sid}:default-run`),
@@ -1376,6 +1414,17 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     return () => controller.abort();
   }, [loadModels]);
 
+  // Providers tab / settings mutations invalidate the server cache and emit
+  // `pi-web:app-settings-updated`; refetch so newly added (or removed) models
+  // reach the selector without waiting for the 60s TTL.
+  useEffect(() => {
+    const handler = () => {
+      loadModels().catch(() => undefined);
+    };
+    window.addEventListener("pi-web:app-settings-updated", handler);
+    return () => window.removeEventListener("pi-web:app-settings-updated", handler);
+  }, [loadModels]);
+
   // Compact error auto-dismiss
   useEffect(() => {
     if (!compactError) return;
@@ -1396,7 +1445,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   return {
     // State
     data, loading, error, activeLeafId, messages, entryIds, streamState,
-    agentRunning, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolSelection, activeSlot, userToolSlots, effectiveSlots, defaultToolSlotId, thinkingLevel,
+    agentRunning, modelNames, modelList, modelError, modelWarning, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolSelection, activeSlot, userToolSlots, effectiveSlots, defaultToolSlotId, thinkingLevel,
     retryInfo, contextUsage, systemPrompt, forkingEntryId,
     isCompacting, compactError, compactResult, currentModel, displayModel, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
@@ -1404,6 +1453,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     isAutoModelSelection: isNew && newSessionModel === null,
     agentPhase,
     isNew,
+    pendingAsk, submitAsk,
     // Refs
     sessionIdRef, eventSourceRef, messagesEndRef, scrollContainerRef,
     lastUserMsgRef, pendingScrollToUserRef, initialScrollDoneRef,

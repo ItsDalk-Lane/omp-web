@@ -104,16 +104,7 @@ function keyForGoogle(apiKey: string | undefined): string | undefined {
   return apiKey && apiKey.trim() ? apiKey.trim() : undefined;
 }
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<Record<string, string>> },
-): Promise<Response> {
-  const { name: rawName } = await context.params;
-  const name = decodeURIComponent(rawName ?? "").trim();
-  if (!name) {
-    return ApiResponse.json({ error: "Provider name is required" }, { status: 400 });
-  }
-
+export async function POST(request: Request): Promise<Response> {
   let body: TestConnectionRequest | null = null;
   try {
     body = (await request.json()) as TestConnectionRequest;

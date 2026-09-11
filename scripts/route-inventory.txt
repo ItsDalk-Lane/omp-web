@@ -1,3 +1,4 @@
+server/api/agent/[id]/ask/route.ts
 server/api/agent/[id]/bash-output/route.ts
 server/api/agent/[id]/events/route.ts
 server/api/agent/[id]/route.ts
@@ -18,6 +19,14 @@ server/api/git/status/route.ts
 server/api/home/route.ts
 server/api/kernel/backup/route.ts
 server/api/kernel/retention/route.ts
+server/api/models-config/route.ts
+server/api/models-config/test/route.ts
+server/api/models/default/route.ts
+server/api/models/enabled/route.ts
+server/api/models/index/[name]/disabled/route.ts
+server/api/models/index/[name]/discovery/route.ts
+server/api/models/index/[name]/models/route.ts
+server/api/models/index/[name]/refresh/route.ts
 server/api/models/route.ts
 server/api/runtimes/route.ts
 server/api/sessions/[id]/auto-name/route.ts

@@ -8,6 +8,7 @@ import { ChatWorkspaceView } from "./workspace/ChatWorkspaceView";
 import { ArtifactWorkspaceView } from "./workspace/ArtifactWorkspaceView";
 import { TabBar, type Tab } from "./TabBar";
 import { WorkspaceConfig } from "./WorkspaceConfig";
+import { ModelsConfig } from "./workspace/ModelsConfig";
 import { BranchNavigator } from "./BranchNavigator";
 import { useTheme } from "@/hooks/useTheme";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -21,6 +22,8 @@ import type { SessionStatsInfo } from "@/lib/pi-types";
 import { createFileArtifact } from "@/lib/artifacts";
 import type { Run, Task } from "@/lib/kernel";
 import { useWorkspaceStore } from "@/lib/workspace-store";
+import { requestJson } from "@/lib/api-client";
+import type { AppSettingsResponse } from "@/lib/api-types";
 import type { OpenFileOptions } from "./FileExplorer";
 import { useI18n } from "@/hooks/useI18n";
 
@@ -131,7 +134,8 @@ export function AppShell() {
   const [sessionKey, setSessionKey] = useState(0);
   const [explorerRefreshKey, setExplorerRefreshKey] = useState(0);
   const [workspaceConfigOpen, setWorkspaceConfigOpen] = useState(false);
-  const [workspaceConfigInitialTab, setWorkspaceConfigInitialTab] = useState<"workspace" | "tools" | "providers">("workspace");
+  const [workspaceConfigInitialTab, setWorkspaceConfigInitialTab] = useState<"workspace" | "tools">("workspace");
+  const [modelsConfigOpen, setModelsConfigOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -162,16 +166,33 @@ export function AppShell() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, [settingsMenuOpen]);
-  // Listen for global requests to jump straight to the Providers tab — used
-  // by the empty-state CTA in ModelSelector when no providers are configured.
+  // Listen for global requests to open the models config — used by the
+  // empty-state CTA in ModelSelector when no providers are configured.
   useEffect(() => {
-    const openProvidersTab = () => {
-      setWorkspaceConfigInitialTab("providers");
-      setWorkspaceConfigOpen(true);
+    const openModelsConfig = () => {
+      setModelsConfigOpen(true);
       setSettingsMenuOpen(false);
     };
-    window.addEventListener("pi-web:open-providers-tab", openProvidersTab);
-    return () => window.removeEventListener("pi-web:open-providers-tab", openProvidersTab);
+    window.addEventListener("pi-web:open-providers-tab", openModelsConfig);
+    return () => window.removeEventListener("pi-web:open-providers-tab", openModelsConfig);
+  }, []);
+  // Seed a brand-new session with the persisted default workspace. Without
+  // this the user had to re-pick the path after every restart even though
+  // "固定路径" was saved — nothing consumed defaultCwd outside the settings
+  // dialog.
+  useEffect(() => {
+    let cancelled = false;
+    void requestJson<AppSettingsResponse>("/api/settings")
+      .then((data) => {
+        if (cancelled || !data.defaultCwd) return;
+        const state = useWorkspaceStore.getState();
+        if (state.selectedSession || state.newSessionCwd) return;
+        state.setNewSessionCwd(data.defaultCwd);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
   const chatInputRef = useRef<ChatInputHandle | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
@@ -868,6 +889,20 @@ export function AppShell() {
           }}
         >
         {([
+          {
+            label: t("models.menuEntry"),
+            onClick: () => setModelsConfigOpen(true),
+            disabled: false,
+            icon: (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="2" /><rect x="9" y="9" width="6" height="6" />
+                <line x1="9" y1="1" x2="9" y2="4" /><line x1="15" y1="1" x2="15" y2="4" />
+                <line x1="9" y1="20" x2="9" y2="23" /><line x1="15" y1="20" x2="15" y2="23" />
+                <line x1="20" y1="9" x2="23" y2="9" /><line x1="20" y1="14" x2="23" y2="14" />
+                <line x1="1" y1="9" x2="4" y2="9" /><line x1="1" y1="14" x2="4" y2="14" />
+              </svg>
+            ),
+          },
           {
             label: t("common.advanced"),
             onClick: () => setWorkspaceConfigOpen(true),
@@ -1875,6 +1910,9 @@ export function AppShell() {
           setWorkspaceConfigInitialTab("workspace");
         }}
       />
+    )}
+    {modelsConfigOpen && (
+      <ModelsConfig onClose={() => setModelsConfigOpen(false)} />
     )}
     </>
   );

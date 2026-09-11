@@ -1,8 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "fs";
-import { join } from "path";
 import { ApiResponse } from "@/server/http";
-import { getAgentDir } from "@oh-my-pi/pi-coding-agent";
-import { invalidateModelsCache } from "@/lib/models-cache";
+import { setDefaultModelRole } from "@/lib/models-config-store";
 
 export const dynamic = "force-dynamic";
 
@@ -11,57 +8,40 @@ interface DefaultModelBody {
   modelId?: string;
 }
 
-function resolveSettingsPath(): string {
-  const dir = getAgentDir();
-  const yml = join(dir, "settings.yml");
-  const yaml = join(dir, "settings.yaml");
-  if (existsSync(yml)) return yml;
-  return yaml;
-}
-
+/**
+ * Set or clear the default model (`modelRoles.default` in omp's config.yml,
+ * via the Settings API). Empty strings / null clear the role — an earlier
+ * revision rejected the empty form, so the UI's "取消默认" always errored.
+ */
 export async function PUT(request: Request): Promise<Response> {
   let body: DefaultModelBody | null = null;
   try {
-    body = (await request.json()) as DefaultModelBody;
+    body = await request.json() as DefaultModelBody;
   } catch {
     return ApiResponse.json({ error: "Request body must be JSON" }, { status: 400 });
   }
   if (!body) return ApiResponse.json({ error: "Request body is required" }, { status: 400 });
 
-  const { provider, modelId } = body;
-  if (typeof provider !== "string" || typeof modelId !== "string") {
-    return ApiResponse.json({ error: "provider and modelId are required" }, { status: 400 });
+  const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+  const modelId = typeof body.modelId === "string" ? body.modelId.trim() : "";
+  const clearing = !provider || !modelId;
+  if (!clearing && (!provider || !modelId)) {
+    return ApiResponse.json(
+      { error: "provider and modelId must be non-empty (or both empty to clear)" },
+      { status: 400 },
+    );
   }
-  if (!provider.trim() || !modelId.trim()) {
-    return ApiResponse.json({ error: "provider and modelId must be non-empty" }, { status: 400 });
-  }
-
-  const path = resolveSettingsPath();
-  let raw: Record<string, unknown> = {};
-  if (existsSync(path)) {
-    try {
-      const text = readFileSync(path, "utf8").trim();
-      raw = text ? ((Bun.YAML.parse(text) as Record<string, unknown>) ?? {}) : {};
-    } catch (cause) {
-      return ApiResponse.json(
-        { error: `Failed to read ${path}: ${String(cause)}` },
-        { status: 500 },
-      );
-    }
-  }
-
-  const modelRoles = { ...((raw.modelRoles as Record<string, unknown> | undefined) ?? {}) };
-  modelRoles.default = `${provider.trim()}/${modelId.trim()}`;
-  raw.modelRoles = modelRoles;
 
   try {
-    writeFileSync(path, Bun.YAML.stringify(raw, null, 2), "utf8");
+    await setDefaultModelRole(clearing ? null : { provider, modelId });
+    return ApiResponse.json({
+      ok: true,
+      defaultModel: clearing ? null : `${provider}/${modelId}`,
+    });
   } catch (cause) {
     return ApiResponse.json(
-      { error: `Failed to write ${path}: ${String(cause)}` },
+      { error: cause instanceof Error ? cause.message : String(cause) },
       { status: 500 },
     );
   }
-  invalidateModelsCache();
-  return ApiResponse.json({ ok: true, defaultModel: modelRoles.default });
 }

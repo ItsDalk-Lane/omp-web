@@ -6,7 +6,13 @@ import {
   discoverAuthStorage,
   getAgentDir,
 } from "@oh-my-pi/pi-coding-agent";
+import { filterAvailableModelsByEnabledPatterns } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
 import { loadModelsWithCache, withModelRuntimeError, type ModelsData } from "@/lib/models-cache";
+import {
+  getDefaultModelRole,
+  migrateLegacyVisibleModelsIfNeeded,
+} from "@/lib/models-config-store";
+import { healShadowedProviders } from "@/lib/live-discovery";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 
 export const dynamic = "force-dynamic";
@@ -15,37 +21,13 @@ const modelNameCollator = new Intl.Collator(undefined, { numeric: true, sensitiv
 
 function compareModelEntries(
   a: { id: string; name: string; provider: string },
-  b: { id: string; name: string; provider: string }
+  b: { id: string; name: string; provider: string },
 ): number {
   return modelNameCollator.compare(a.name || a.id, b.name || b.id)
     || modelNameCollator.compare(a.provider, b.provider)
     || modelNameCollator.compare(a.id, b.id);
 }
 
-const THINKING_SUFFIXES = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
-
-function stripThinkingSuffix(modelRef: string): string {
-  const trimmed = modelRef.trim();
-  const colonIndex = trimmed.lastIndexOf(":");
-  if (colonIndex === -1) return trimmed;
-  const suffix = trimmed.substring(colonIndex + 1);
-  return THINKING_SUFFIXES.has(suffix) ? trimmed.substring(0, colonIndex) : trimmed;
-}
-
-function filterByExactEnabledModels<T extends { id: string; provider: string }>(
-  available: readonly T[],
-  enabledModels: string[] | undefined,
-): readonly T[] {
-  if (!enabledModels || enabledModels.length === 0) return available;
-
-  const refs = new Set(enabledModels.map(stripThinkingSuffix).filter(Boolean));
-  const visible = available.filter((m) => refs.has(`${m.provider}/${m.id}`) || refs.has(m.id));
-  return visible.length > 0 ? visible : available;
-}
-
-// omp 的 Model 形状：name/id/provider 直接属性。thinking level 信息由
-// session.getAvailableThinkingLevels() 提供（per-session），此处只做只读列表，
-// thinking levels 暂返回空 map（前端按需通过 set_thinking_level/get_state 取）。
 function modelToEntry(m: { id: string; name?: string; provider: string }) {
   return {
     id: m.id,
@@ -54,52 +36,9 @@ function modelToEntry(m: { id: string; name?: string; provider: string }) {
   };
 }
 
-async function loadModels(_cwd: string): Promise<ModelsData> {
-  const nameMap = new Map<string, string>();
-  let modelList: { id: string; name: string; provider: string }[] = [];
-  let defaultModel: { provider: string; modelId: string } | null = null;
-  // omp 没有 pi 的 getSupportedThinkingLevels；列表阶段返回空 map。
-  const thinkingLevels: Record<string, string[]> = {};
-  const thinkingLevelMaps: Record<string, Record<string, string | null>> = {};
-
-  const agentDir = getAgentDir();
-  const authStorage = await discoverAuthStorage(agentDir);
-  const modelRegistry = new ModelRegistry(authStorage);
-  const settings = await Settings.loadReadOnly({ cwd: _cwd, agentDir });
-
-  const available = modelRegistry.getAvailable();
-  // omp Settings 通过 model role 键读默认/启用的模型；getEnabledModels/
-  // getDefaultProvider/getDefaultModel 这类 pi 0.82.1 方法已不存在。enabledModels
-  // 与 defaultModel 的解析在 omp 下需读 settings schema，本阶段保守返回全集 +
-  // 无默认（前端取列表第一个或用户已存 session 的模型）。
-  const enabledModels: string[] | undefined = undefined;
-  const visible = filterByExactEnabledModels(available, enabledModels);
-  modelList = visible.map(modelToEntry).sort(compareModelEntries);
-  for (const m of visible) {
-    const key = `${m.provider}:${m.id}`;
-    nameMap.set(key, (m.name as string | undefined) ?? m.id);
-  }
-
-  // 尝试从 settings 读默认模型（role="default"）。omp Settings.get 是类型路径，
-  // 取不到时安静退化为 null。
-  try {
-    const defaultRoleModel = settings.getModelRole?.("default");
-    if (typeof defaultRoleModel === "string" && defaultRoleModel.includes("/")) {
-      const [provider, modelId] = defaultRoleModel.split("/");
-      if (provider && modelId && visible.some((m) => m.provider === provider && m.id === modelId)) {
-        defaultModel = { provider, modelId };
-      }
-    }
-  } catch {
-    // settings schema 路径未稳定，取不到就无默认。
-  }
-
-  return withModelRuntimeError(
-    { models: Object.fromEntries(nameMap), modelList, defaultModel, thinkingLevels, thinkingLevelMaps },
-    undefined,
-  );
-}
-
+// A poisoned/invalid models.yml used to make the route answer with an empty
+// list and no explanation — the model selector went blank and user-added
+// models "disappeared". Failures are reported through `modelError` instead.
 const EMPTY_MODELS: ModelsData = {
   models: {},
   modelList: [],
@@ -107,6 +46,71 @@ const EMPTY_MODELS: ModelsData = {
   thinkingLevels: {},
   thinkingLevelMaps: {},
 };
+
+async function loadModels(_cwd: string): Promise<ModelsData> {
+  await migrateLegacyVisibleModelsIfNeeded();
+
+  const nameMap = new Map<string, string>();
+  let modelList: { id: string; name: string; provider: string }[] = [];
+  let defaultModel: { provider: string; modelId: string } | null = null;
+  const thinkingLevels: Record<string, string[]> = {};
+  const thinkingLevelMaps: Record<string, Record<string, string | null>> = {};
+
+  const agentDir = getAgentDir();
+  const authStorage = await discoverAuthStorage(agentDir);
+  let registry = new ModelRegistry(authStorage);
+  // Self-heal the SQLite model cache: a shadowed row drops bundled and/or
+  // user-added models from every fresh registry until the cache is rebuilt.
+  if (healShadowedProviders(registry, agentDir)) {
+    registry = new ModelRegistry(authStorage);
+  }
+  const available = registry.getAvailable();
+
+  // Selector scope = omp's native `enabledModels` (shared with the CLI and
+  // live sessions, glob-aware). Delegate matching to the SDK's own resolver;
+  // a non-empty scope that matches nothing falls back to every available
+  // model instead of stranding the user with an empty selector.
+  const settings = await Settings.loadReadOnly({ cwd: _cwd, agentDir });
+  const rawPatterns = settings.get("enabledModels");
+  const patterns = Array.isArray(rawPatterns)
+    ? rawPatterns.filter((v): v is string => typeof v === "string")
+    : [];
+  let visible = patterns.length > 0
+    ? filterAvailableModelsByEnabledPatterns(available, patterns, settings)
+    : available;
+  let warning: string | undefined;
+  if (patterns.length > 0 && visible.length === 0) {
+    visible = available;
+    warning = "enabledModels 未匹配到任何可用模型，已暂时显示全部模型 / no models matched enabledModels; showing all";
+  }
+
+  modelList = visible.map(modelToEntry).sort(compareModelEntries);
+  for (const m of visible) {
+    const key = `${m.provider}:${m.id}`;
+    nameMap.set(key, (m.name as string | undefined) ?? m.id);
+  }
+
+  const defaultRole = await getDefaultModelRole();
+  if (
+    defaultRole
+    && visible.some((m) => m.provider === defaultRole.provider && m.id === defaultRole.modelId)
+  ) {
+    defaultModel = defaultRole;
+  }
+
+  const registryError = registry.getError();
+  const data: ModelsData = {
+    models: Object.fromEntries(nameMap),
+    modelList,
+    defaultModel,
+    thinkingLevels,
+    thinkingLevelMaps,
+  };
+  return withModelRuntimeError(
+    warning ? { ...data, modelWarning: warning } : data,
+    registryError ? String(registryError.message ?? registryError) : undefined,
+  );
+}
 
 export async function GET(req: Request) {
   const requestedCwd = new URL(req.url).searchParams.get("cwd") || process.cwd();
@@ -128,7 +132,11 @@ export async function GET(req: Request) {
 
   try {
     return Response.json(await loadModelsWithCache(cwd, () => loadModels(cwd)));
-  } catch {
-    return Response.json(EMPTY_MODELS);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    return Response.json({
+      ...EMPTY_MODELS,
+      modelError: `模型列表加载失败 / failed to load models: ${message}`,
+    });
   }
 }
