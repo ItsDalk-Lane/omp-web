@@ -18,6 +18,27 @@
 
 - macOS arm64 上若 `node_modules/@oh-my-pi/pi-natives-darwin-arm64/` 缺失（npm 偶发不会拉取该 optional dep），`loadNative` 会抛「Failed to load pi_natives native addon for darwin-arm64」，导致 session-reader / phase3 测试集体红。补救命令：`npm install @oh-my-pi/pi-natives-darwin-arm64@18.1.17 --no-save`。
 
+## 2026-09-12 - 高级设置新增「子代理模型」面板
+
+为 omp 的 `task.agentModelOverrides` 设置新增可视化配置面板，不再需要手工编辑 `~/.omp/agent/config.yml`。
+
+### 新增
+
+- `GET /api/settings/task-agent-models`：读取当前子代理模型映射。
+- `PUT /api/settings/task-agent-models`：整体替换映射（空对象即清除所有覆盖）。
+- `GET|PUT /api/settings` 增加 `taskAgentModelOverrides` 字段，与新路由共享规范化逻辑（去空、过滤非字符串、清空统一为 `null`）。
+- `lib/models-config-store.ts` 新增 `getTaskAgentModelOverrides` / `setTaskAgentModelOverrides`，读写 omp `Settings` 的 `task.agentModelOverrides` 键并触发模型缓存失效。
+- `lib/app-settings.ts` 与 `lib/api-types.ts` 同步加字段，写入时只保留非空字符串值。
+- `components/WorkspaceConfig.tsx` 新增「子代理」标签页，内置 omp 7 个子代理（task/scout/reviewer/security-reviewer/designer/init/librarian）并允许新增/删除自定义代理。
+- `components/AppShell.tsx` 的初始标签类型扩展到 `"subagents"`。
+- i18n（en/zh-CN）补齐标签页、标题、说明与按钮文案，双语平至 563 条。
+
+### 行为约定
+
+- 内置代理行可填写 provider/model-id，留空表示沿用会话主模型的对应角色。
+- 自定义代理行可随时新增（命名自动取 `agent1`、`agent2`...）或删除，保存时一并持久化到 omp 配置。
+- 该设置仅控制 omp 子代理的默认模型，不影响主会话的模型选择。
+
 ## 2026-08-01 - 发布 v1.0.0：独立服务、工作区能力与桌面体验升级
 
 汇总 2026-07-28 至 2026-08-01 的主要变化。

@@ -134,7 +134,7 @@ export function AppShell() {
   const [sessionKey, setSessionKey] = useState(0);
   const [explorerRefreshKey, setExplorerRefreshKey] = useState(0);
   const [workspaceConfigOpen, setWorkspaceConfigOpen] = useState(false);
-  const [workspaceConfigInitialTab, setWorkspaceConfigInitialTab] = useState<"workspace" | "tools">("workspace");
+  const [workspaceConfigInitialTab, setWorkspaceConfigInitialTab] = useState<"workspace" | "tools" | "subagents">("workspace");
   const [modelsConfigOpen, setModelsConfigOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement>(null);

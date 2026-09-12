@@ -725,6 +725,41 @@ export async function setDefaultModelRole(ref: { provider: string; modelId: stri
   invalidateModelsCache();
 }
 
+// ─── task.agentModelOverrides (subagent model overrides) ───────────────────
+
+/** Read the current `task.agentModelOverrides` map from config.yml. */
+export async function getTaskAgentModelOverrides(): Promise<Record<string, string>> {
+  try {
+    const settings = await loadGlobalSettingsReadOnly();
+    const value = settings.get("task.agentModelOverrides");
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      const result: Record<string, string> = {};
+      for (const [k, v] of Object.entries(record)) {
+        if (typeof v === "string" && v.trim()) result[k] = v.trim();
+      }
+      return result;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Replace the entire `task.agentModelOverrides` map in config.yml.
+ * Pass an empty object to clear all overrides.
+ */
+export async function setTaskAgentModelOverrides(overrides: Record<string, string>): Promise<void> {
+  const settings = await loadGlobalSettingsWritable();
+  const normalized: Record<string, string> = {};
+  for (const [k, v] of Object.entries(overrides)) {
+    if (typeof v === "string" && v.trim()) normalized[k] = v.trim();
+  }
+  settings.set("task.agentModelOverrides", normalized);
+  await settings.flush();
+}
+
 /**
  * Toggle live catalog discovery (`GET {baseUrl}/models`) for a built-in
  * provider by writing/removing its `discovery:` entry.

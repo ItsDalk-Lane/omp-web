@@ -9,6 +9,8 @@ export interface AppSettings {
   defaultCwd?: string | null;
   userToolSlots?: UserToolSlot[] | null;
   defaultToolSlotId?: string | null;
+  /** task.agentModelOverrides from omp config.yml — maps agent name to model pattern. */
+  taskAgentModelOverrides?: Record<string, string> | null;
 }
 
 function normalizeSlot(value: unknown): UserToolSlot | null {
@@ -42,6 +44,17 @@ function normalizeSlots(value: unknown): UserToolSlot[] | null | undefined {
   return result;
 }
 
+function normalizeAgentModelOverrides(value: unknown): Record<string, string> | null | undefined {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (typeof v === "string" && v.trim()) result[k] = v.trim();
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
 function getSettingsPath(): string {
   return join(resolvePiWebDataDir(), "settings.json");
 }
@@ -57,6 +70,7 @@ export function readAppSettings(): AppSettings {
       defaultCwd?: unknown;
       userToolSlots?: unknown;
       defaultToolSlotId?: unknown;
+      taskAgentModelOverrides?: unknown;
     };
 
     const result: AppSettings = {};
@@ -68,6 +82,9 @@ export function readAppSettings(): AppSettings {
 
     if (record.defaultToolSlotId === null) result.defaultToolSlotId = null;
     else if (typeof record.defaultToolSlotId === "string") result.defaultToolSlotId = record.defaultToolSlotId;
+
+    const overrides = normalizeAgentModelOverrides(record.taskAgentModelOverrides);
+    if (overrides !== undefined) result.taskAgentModelOverrides = overrides;
 
     return result;
   } catch {
@@ -95,6 +112,15 @@ export function writeAppSettings(settings: AppSettings): void {
   }
   if (settings.defaultToolSlotId === null || typeof settings.defaultToolSlotId === "string") {
     payload.defaultToolSlotId = settings.defaultToolSlotId;
+  }
+  if (settings.taskAgentModelOverrides === null) {
+    payload.taskAgentModelOverrides = null;
+  } else if (typeof settings.taskAgentModelOverrides === "object" && settings.taskAgentModelOverrides !== null) {
+    const normalized: Record<string, string> = {};
+    for (const [k, v] of Object.entries(settings.taskAgentModelOverrides)) {
+      if (typeof v === "string" && v.trim()) normalized[k] = v.trim();
+    }
+    payload.taskAgentModelOverrides = Object.keys(normalized).length > 0 ? normalized : null;
   }
 
   writeFileSync(path, JSON.stringify(payload, null, 2), "utf8");

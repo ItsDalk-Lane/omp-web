@@ -32,6 +32,7 @@ export interface AppSettingsResponse {
   defaultCwd: string | null;
   userToolSlots: UserToolSlot[] | null;
   defaultToolSlotId: string | null;
+  taskAgentModelOverrides: Record<string, string> | null;
 }
 
 export interface CwdQuickLink {

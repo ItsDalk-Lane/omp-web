@@ -16,7 +16,7 @@ import {
   type UserToolSlot,
 } from "@/lib/tool-presets";
 
-type AdvancedTab = "workspace" | "tools";
+type AdvancedTab = "workspace" | "tools" | "subagents";
 type ToolCategoryKey = ToolMeta["category"];
 
 export function WorkspaceConfig({
@@ -106,9 +106,21 @@ export function WorkspaceConfig({
               </svg>
             }
           />
+          <TabButton
+            active={tab === "subagents"}
+            onClick={() => setTab("subagents")}
+            label={t("advancedSettings.tabs.subagents")}
+            icon={
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+                <line x1="8" y1="21" x2="16" y2="21" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+              </svg>
+            }
+          />
         </nav>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
-          {tab === "workspace" ? <WorkspaceTab onClose={onClose} /> : <ToolsTab onClose={onClose} />}
+          {tab === "workspace" ? <WorkspaceTab onClose={onClose} /> : tab === "tools" ? <ToolsTab onClose={onClose} /> : <SubagentsTab onClose={onClose} />}
         </div>
       </div>
     </div>
@@ -968,6 +980,207 @@ function SlotCard({
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ─── Subagents tab ───────────────────────────────────────────────────────────
+
+// omp 内置子代理的默认列表（与 omp src/prompts/agents/*.md 一一对应）。
+// 用户可随时在下方「新增代理」中创建自定义代理并为其单独配模型。
+const DEFAULT_AGENT_NAMES = [
+  "task",
+  "scout",
+  "reviewer",
+  "security-reviewer",
+  "designer",
+  "init",
+  "librarian",
+];
+
+function newOverrideKey(overrides: Record<string, string>): string {
+  let i = 1;
+  while (overrides[`agent${i}`]) i++;
+  return `agent${i}`;
+}
+
+function SubagentsTab({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void requestJson<Record<string, string>>("/api/settings/task-agent-models")
+      .then((data) => {
+        if (data && typeof data === "object") setOverrides(data);
+        setError(null);
+      })
+      .catch((cause) => {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const updateOverride = (key: string, value: string) => {
+    setOverrides((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const addRow = () => {
+    setOverrides((prev) => {
+      const key = newOverrideKey(prev);
+      return { ...prev, [key]: "" };
+    });
+  };
+
+  const removeRow = (key: string) => {
+    setOverrides((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const filtered: Record<string, string> = {};
+      for (const [k, v] of Object.entries(overrides)) {
+        if (k.trim() && v.trim()) filtered[k.trim()] = v.trim();
+      }
+      await requestJson<{ ok: boolean }>("/api/settings/task-agent-models", {
+        method: "PUT",
+        json: filtered,
+      });
+      window.dispatchEvent(new CustomEvent("pi-web:app-settings-updated"));
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <div style={{ padding: "20px 20px 0", flex: 1, overflowY: "auto" }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text)" }}>
+          {t("advancedSettings.subagentsTitle")}
+        </div>
+        <div style={{ marginTop: 7, fontSize: 12, lineHeight: 1.6, color: "var(--text-muted)" }}>
+          {t("advancedSettings.subagentsDescription")}
+        </div>
+
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+          {DEFAULT_AGENT_NAMES.map((name) => (
+            <OverrideRow
+              key={name}
+              agentName={name}
+              value={overrides[name] ?? ""}
+              isBuiltIn
+              disabled={loading || saving}
+              onChange={(v) => updateOverride(name, v)}
+              t={t}
+            />
+          ))}
+
+          {Object.entries(overrides)
+            .filter(([k]) => !DEFAULT_AGENT_NAMES.includes(k))
+            .map(([key, value]) => (
+              <OverrideRow
+                key={key}
+                agentName={key}
+                value={value}
+                isBuiltIn={false}
+                disabled={loading || saving}
+                onChange={(v) => updateOverride(key, v)}
+                onRemove={() => removeRow(key)}
+                t={t}
+              />
+            ))}
+        </div>
+
+        {error && (
+          <div role="alert" style={{ marginTop: 10, padding: "9px 11px", border: "1px solid color-mix(in srgb, var(--danger) 28%, var(--border))", borderRadius: "var(--ui-radius-sm)", background: "var(--danger-soft)", color: "var(--danger)", fontSize: 12, lineHeight: 1.5 }}>
+            {error}
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "11px 20px", borderTop: "1px solid var(--border-strong)", background: "var(--bg-panel)" }}>
+        <button type="button" onClick={addRow} disabled={loading || saving}
+          style={{ height: 32, padding: "0 12px", border: "1px dashed var(--border-strong)", borderRadius: "var(--ui-radius-sm)", background: "transparent", color: "var(--text-muted)", cursor: loading || saving ? "not-allowed" : "pointer", fontSize: 12, display: "flex", alignItems: "center", gap: 6, opacity: loading || saving ? 0.65 : 1 }}
+          onMouseEnter={(e) => { if (!loading && !saving) { e.currentTarget.style.background = "var(--bg-hover)"; e.currentTarget.style.color = "var(--text)"; } }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "var(--text-muted)"; }}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+          {t("advancedSettings.subagentsAddRow")}
+        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" onClick={onClose} disabled={saving}
+            style={{ height: 32, padding: "0 12px", border: "1px solid var(--border-strong)", borderRadius: "var(--ui-radius-sm)", background: "var(--bg-elevated)", color: "var(--text-muted)", cursor: saving ? "not-allowed" : "pointer", fontSize: 12, boxShadow: "var(--shadow-subtle)" }}
+          >
+            {t("sidebar.cancel")}
+          </button>
+          <button type="button" onClick={() => void handleSave()} disabled={loading || saving}
+            style={{ height: 32, padding: "0 12px", border: "1px solid var(--accent)", borderRadius: "var(--ui-radius-sm)", background: "var(--accent)", color: "var(--text-on-accent)", cursor: loading || saving ? "wait" : "pointer", opacity: loading || saving ? 0.7 : 1, fontSize: 12, fontWeight: 600, boxShadow: "var(--shadow-subtle)" }}
+          >
+            {saving ? t("advancedSettings.toolsSaving") : t("advancedSettings.toolsSave")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OverrideRow({
+  agentName,
+  value,
+  isBuiltIn,
+  disabled,
+  onChange,
+  onRemove,
+  t,
+}: {
+  agentName: string;
+  value: string;
+  isBuiltIn: boolean;
+  disabled: boolean;
+  onChange: (v: string) => void;
+  onRemove?: () => void;
+  t: (key: string, params?: TranslationParams) => string;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", border: "1px solid var(--border-strong)", borderRadius: "var(--ui-radius-sm)", background: "var(--bg-panel)" }}>
+      <span style={{ flexShrink: 0, fontSize: 12, fontFamily: "var(--font-mono)", fontWeight: 600, color: isBuiltIn ? "var(--text)" : "var(--text-muted)", minWidth: 72 }}>
+        {agentName}
+        {isBuiltIn && (
+          <span style={{ marginLeft: 6, fontSize: 10, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: 0.4 }}>
+            {t("chat.toolsCatalog.builtinBadge")}
+          </span>
+        )}
+      </span>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        placeholder="provider/model-id (留空使用默认)"
+        style={{ flex: 1, minWidth: 0, height: 28, padding: "0 8px", border: "1px solid var(--border)", borderRadius: "var(--ui-radius-sm)", background: "var(--bg-elevated)", color: "var(--text)", fontSize: 12, outline: "none", fontFamily: "var(--font-mono)" }}
+      />
+      {!isBuiltIn && (
+        <button type="button" onClick={onRemove} disabled={disabled}
+          title={t("advancedSettings.subagentsRemoveRow")}
+          aria-label={t("advancedSettings.subagentsRemoveRow")}
+          style={{ height: 28, width: 28, border: "1px solid var(--border)", borderRadius: "var(--ui-radius-sm)", background: "var(--bg-elevated)", color: "var(--text-muted)", cursor: disabled ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          onMouseEnter={(e) => { if (!disabled) { e.currentTarget.style.background = "var(--danger-soft)"; e.currentTarget.style.color = "var(--danger)"; } }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = "var(--bg-elevated)"; e.currentTarget.style.color = "var(--text-muted)"; }}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      )}
     </div>
   );
 }

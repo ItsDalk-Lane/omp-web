@@ -31,6 +31,7 @@ export async function GET() {
     defaultCwd: settings.defaultCwd ?? null,
     userToolSlots: settings.userToolSlots ?? null,
     defaultToolSlotId: settings.defaultToolSlotId ?? null,
+    taskAgentModelOverrides: settings.taskAgentModelOverrides ?? null,
   });
 }
 
@@ -40,11 +41,13 @@ export async function PUT(request: Request) {
       defaultCwd?: unknown;
       userToolSlots?: unknown;
       defaultToolSlotId?: unknown;
+      taskAgentModelOverrides?: unknown;
     };
     const updates: {
       defaultCwd?: string | null;
       userToolSlots?: UserToolSlot[] | null;
       defaultToolSlotId?: string | null;
+      taskAgentModelOverrides?: Record<string, string> | null;
     } = {};
 
     if (body.defaultCwd !== undefined) {
@@ -96,11 +99,28 @@ export async function PUT(request: Request) {
       updates.defaultToolSlotId = body.defaultToolSlotId as string | null;
     }
 
+    if (body.taskAgentModelOverrides !== undefined) {
+      if (body.taskAgentModelOverrides !== null && (typeof body.taskAgentModelOverrides !== "object" || Array.isArray(body.taskAgentModelOverrides))) {
+        return ApiResponse.json({ error: "taskAgentModelOverrides must be an object or null" }, { status: 400 });
+      }
+      if (body.taskAgentModelOverrides === null) {
+        updates.taskAgentModelOverrides = null;
+      } else {
+        const record = body.taskAgentModelOverrides as Record<string, unknown>;
+        const sanitized: Record<string, string> = {};
+        for (const [k, v] of Object.entries(record)) {
+          if (typeof v === "string" && v.trim()) sanitized[k] = v.trim();
+        }
+        updates.taskAgentModelOverrides = Object.keys(sanitized).length > 0 ? sanitized : null;
+      }
+    }
+
     const current = readAppSettings();
     const next = {
       defaultCwd: updates.defaultCwd !== undefined ? updates.defaultCwd : current.defaultCwd ?? null,
       userToolSlots: updates.userToolSlots !== undefined ? updates.userToolSlots : current.userToolSlots ?? null,
       defaultToolSlotId: updates.defaultToolSlotId !== undefined ? updates.defaultToolSlotId : current.defaultToolSlotId ?? null,
+      taskAgentModelOverrides: updates.taskAgentModelOverrides !== undefined ? updates.taskAgentModelOverrides : current.taskAgentModelOverrides ?? null,
     };
 
     // Drop defaultToolSlotId if it doesn't reference any known slot (built-in or user).
@@ -115,6 +135,7 @@ export async function PUT(request: Request) {
       defaultCwd: next.defaultCwd,
       userToolSlots: next.userToolSlots,
       defaultToolSlotId: validDefaultId,
+      taskAgentModelOverrides: next.taskAgentModelOverrides,
     });
 
     const after = readAppSettings();
@@ -122,6 +143,7 @@ export async function PUT(request: Request) {
       defaultCwd: after.defaultCwd ?? null,
       userToolSlots: after.userToolSlots ?? null,
       defaultToolSlotId: after.defaultToolSlotId ?? null,
+      taskAgentModelOverrides: after.taskAgentModelOverrides ?? null,
     });
   } catch (error) {
     return ApiResponse.json({ error: String(error) }, { status: 500 });
