@@ -172,9 +172,9 @@ export function readSessionHeader(filePath: string): SessionHeader | null {
     const bytesRead = readSync(fd, buffer, 0, maxBytes, 0);
     const data = buffer.subarray(0, bytesRead).toString("utf8");
 
-    // omp 17.2.4 在 .jsonl 最前面加了一行 {"type":"title",...}，真正的 session
-    // header 在第二行。扫描前若干行，返回第一个 type==="session" 的行；这样对
-    // pi（header 在第一行）和 omp（header 在第二行）都兼容。
+    // omp 在 .jsonl 最前面保留固定宽度的 {"type":"title",...} 槽位，真正的
+    // session header 在它之后。扫描前若干行，返回第一个 type==="session" 的行；
+    // 这样对 pi（header 在第一行）和 omp（header 在第二行）都兼容。
     for (const line of data.split("\n")) {
       const trimmed = line.trimEnd();
       if (!trimmed) continue;

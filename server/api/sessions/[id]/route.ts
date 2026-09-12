@@ -266,7 +266,7 @@ export async function DELETE(
         try {
           const content = readFileSync(childPath, "utf8");
           const lines = content.split("\n");
-          // omp 17.2.4 在 session header 前加了一行 {"type":"title"}，找到真正
+          // omp 在 session header 前保留固定宽度的 {"type":"title"} 槽位，找到真正
           // 的 session 行再改写，避免错改 title 行或破坏文件结构。
           let headerIndex = -1;
           let header: { type?: string; parentSession?: string } | null = null;

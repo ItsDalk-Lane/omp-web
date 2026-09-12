@@ -32,7 +32,7 @@ export async function GET(
       return ApiResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    // omp 17.2.4 的 exportFromFile 总是写文件并返回输出路径（无选项时写到
+    // omp 的 exportFromFile 总是写文件并返回输出路径（无选项时写到
     // cwd 下的默认文件名），不再像 pi 0.82.1 那样直接返回 HTML 字符串。这里用
     // 一个临时目录承接输出，读回 HTML 后立即清理。
     const sessionBase = filePath.split("/").pop()?.replace(/\.jsonl$/, "") ?? "session";

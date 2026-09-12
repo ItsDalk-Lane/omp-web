@@ -3,7 +3,7 @@
 [English](./README.md)
 
 [oh-my-pi 编程智能体](https://github.com/can1357/oh-my-pi) 的本地网页与桌面工作台，并在 omp 会话外补上一层可持久化的任务与运行记录。
-本仓库是 [agegr/pi-web](https://github.com/agegr/pi-web) 的维护分支（fork），保留上游归属，并针对本项目做运行层、适配层与兼容层改造。目前实际注册的运行时只有 Pi，基于 **@oh-my-pi/pi-coding-agent 17.2.4**。
+本仓库是 [agegr/pi-web](https://github.com/agegr/pi-web) 的维护分支（fork），保留上游归属，并针对本项目做运行层、适配层与兼容层改造。目前实际注册的运行时只有 Pi，基于 **@oh-my-pi/pi-coding-agent 18.1.17**。
 
 ## 快速开始
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-09-12 - 升级 oh-my-pi 运行时到 18.1.17
+
+### 依赖
+
+- `@oh-my-pi/pi-coding-agent` 与 `@oh-my-pi/pi-agent-core` 从 `17.2.4` 升至 `18.1.17`（精确钉版，不再带 caret）。
+- 新增 `optionalDependencies: @oh-my-pi/pi-natives-darwin-arm64@^18.1.17`，跟随平台自动拉取原生模块。
+- lock 文件随之精简（-1154 行），去除 17.x 时代冗余间接依赖。
+
+### 兼容性
+
+- `npm run check` 全绿：typecheck exit 0、lint exit 0、`bun test` 234 个测试 233 pass / 1 skip / 0 fail。
+- 18.x 行为与 17.2.4 保持一致：session 文件头部固定 256 字节 `{"type":"title"}` 槽位、`type: "session"` header 仍在第二行、`exportFromFile` 仍走写盘后读回路径、`AgentSession.generateTitle(firstMessage)` 仍是 omp 内置入口、`branch_summary` / `session_init` / `mode_change` / `credential_pin` / `ttsr_injection` 等扩展条目类型仍被 `buildSessionContext` 安全跳过。
+- 仓库内 9 处「17.2.4」字样同步：`README.md` × 2、`README.zh-CN.md` × 1、`AGENTS.md` × 1，外加 5 处行为注释（`server/api/sessions/[id]/route.ts`、`server/api/sessions/[id]/export/route.ts`、`lib/session-title.ts`、`lib/session-reader.ts`、`lib/session-reader.test.mjs`）。
+
+### 安装提示
+
+- macOS arm64 上若 `node_modules/@oh-my-pi/pi-natives-darwin-arm64/` 缺失（npm 偶发不会拉取该 optional dep），`loadNative` 会抛「Failed to load pi_natives native addon for darwin-arm64」，导致 session-reader / phase3 测试集体红。补救命令：`npm install @oh-my-pi/pi-natives-darwin-arm64@18.1.17 --no-save`。
+
 ## 2026-08-01 - 发布 v1.0.0：独立服务、工作区能力与桌面体验升级
 
 汇总 2026-07-28 至 2026-08-01 的主要变化。

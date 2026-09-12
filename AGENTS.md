@@ -17,7 +17,7 @@ Full gate: `npm run check`
 
 ## Runtime: oh-my-pi (omp) core
 
-pi-web runs on **@oh-my-pi/pi-coding-agent@17.2.4** (a Bun-first fork of pi-mono), not the upstream `@earendil-works/pi-*` SDK.
+pi-web runs on **@oh-my-pi/pi-coding-agent@18.1.17** (a Bun-first fork of pi-mono), not the upstream `@earendil-works/pi-*` SDK.
 
 - **Why bun is mandatory**: omp's `@oh-my-pi/pi-natives` (Rust addon loader) and `@oh-my-pi/pi-utils` use Bun-only globals (`import.meta.dir`, top-level `Bun.env`). Node cannot load `createAgentSession` under any flag; bun loads it natively.
 - **Why persistence uses `bun:sqlite`**: bun has no `node:sqlite` built-in. `lib/persistence/sqlite-driver.ts` is the single seam that re-exports bun:sqlite; flip it back to `node:sqlite` if the runtime ever returns to Node.

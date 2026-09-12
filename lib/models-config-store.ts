@@ -22,7 +22,7 @@ import "server-only";
 import { existsSync, readFileSync, writeFileSync, renameSync, chmodSync } from "fs";
 import { dirname, join } from "path";
 import { ModelsConfigFile } from "@oh-my-pi/pi-coding-agent/config/models-config";
-import { withFileLock } from "@oh-my-pi/pi-coding-agent/config/file-lock";
+import { withFileLock } from "@oh-my-pi/pi-utils/file-lock";
 import { Settings, getAgentDir } from "@oh-my-pi/pi-coding-agent";
 import { resolvePiWebDataDir } from "@/lib/persistence/data-directory";
 import { invalidateModelsCache } from "@/lib/models-cache";

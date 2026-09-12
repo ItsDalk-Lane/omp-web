@@ -3,7 +3,7 @@
 [中文文档](./README.zh-CN.md)
 
 Local web and desktop workbench for the [oh-my-pi coding agent](https://github.com/can1357/oh-my-pi), with a durable task/run layer around omp sessions.
-This repository is a maintained fork of [agegr/pi-web](https://github.com/agegr/pi-web), and keeps upstream attribution while focusing on project-specific runtime, adapter, and compatibility work. Pi is currently the only registered runtime, running on **@oh-my-pi/pi-coding-agent 17.2.4**.
+This repository is a maintained fork of [agegr/pi-web](https://github.com/agegr/pi-web), and keeps upstream attribution while focusing on project-specific runtime, adapter, and compatibility work. Pi is currently the only registered runtime, running on **@oh-my-pi/pi-coding-agent 18.1.17**.
 
 ## Quick Start
 
@@ -140,7 +140,7 @@ npm run check
 - Latest selectively adapted upstream baseline: upstream `v0.8.2`, commit `b6116d10b45e6e0d83e451d1a72f7acd18fea038`
 - This is a selective compatibility port, not a whole-tree merge. The fork's own `v0.8.2` tag has separate history.
 - The earlier `v0.8.1` audit remains in [`docs/SYNC-v0.8.1.md`](./docs/SYNC-v0.8.1.md).
-- **oh-my-pi migration**: since `v1.0.1`, Pi Web runs on [@oh-my-pi/pi-coding-agent](https://github.com/can1357/oh-my-pi) 17.2.4 instead of the upstream pi SDK. The upstream v0.8.2 baseline above is the pi-era historical record.
+- **oh-my-pi migration**: since `v1.0.1`, Pi Web runs on [@oh-my-pi/pi-coding-agent](https://github.com/can1357/oh-my-pi) 18.1.17 instead of the upstream pi SDK. The upstream v0.8.2 baseline above is the pi-era historical record.
 
 ## Desktop App (Electron)
 

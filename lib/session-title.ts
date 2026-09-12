@@ -1,6 +1,6 @@
 // 会话标题的纯文本处理工具。
 //
-// omp 17.2.4 内置了 AgentSession.generateTitle(firstMessage)，pi-web 不再自实现
+// omp 内置了 AgentSession.generateTitle(firstMessage)，pi-web 不再自实现
 // 影子 Agent 标题生成（pi 0.82.1 时代的 AgentOptions.transport/toolExecution 已
 // 移除，systemPrompt 变 string[]，自实现维护成本过高）。这里只保留标题解析、
 // 清洗、追加请求等纯文本辅助函数，供调试或将来自定义标题管线复用。
